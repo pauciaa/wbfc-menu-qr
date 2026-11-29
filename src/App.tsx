@@ -4,145 +4,419 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Smartphone, Monitor, Sparkles, Coffee, Heart, Info, ArrowUp } from 'lucide-react';
-import { CategoryId, MenuItem, CartItem, PlacedOrder } from './types';
-import { MENU_ITEMS } from './data/menuData';
-import { parseTableNumber, calculateCartTotals } from './utils/formatters';
+import {
+  Smartphone,
+  Monitor,
+  Sparkles,
+  Coffee,
+  MapPin,
+  Clock,
+  Phone,
+  Instagram,
+  ShieldCheck,
+  AtSign,
+} from 'lucide-react';
+import { CategoryId, MenuItem } from './types';
+import { CAFE_INFO } from './data/menuData';
+import { getCafeOperationalStatus } from './utils/formatters';
+import { useAdminAuth, useWbfcCatalogData } from './utils/store';
 import { Header } from './components/Header';
 import { CategoryFilterBar } from './components/CategoryFilterBar';
 import { ProductCard } from './components/ProductCard';
 import { ProductModal } from './components/ProductModal';
-import { FloatingCartBar } from './components/FloatingCartBar';
-import { CartModal } from './components/CartModal';
-import { OrderSuccessModal } from './components/OrderSuccessModal';
-import { TableQrModal } from './components/TableQrModal';
-import { StandaloneCodeModal } from './components/StandaloneCodeModal';
+import { AdminLoginPage } from './components/AdminLoginPage';
+import { AdminDashboardPage } from './components/AdminDashboardPage';
+import { WbLogo } from './components/WbLogo';
+
+type AppRoute = '/' | '/login' | '/admin';
+
+function resolveRoute(pathname: string): AppRoute {
+  if (pathname.startsWith('/admin')) return '/admin';
+  if (pathname.startsWith('/login')) return '/login';
+  return '/';
+}
 
 export default function App() {
-  // Table state (parsed from ?table=43 or ?meja=43)
-  const [tableNumber, setTableNumber] = useState<string>('43');
+  const [route, setRoute] = useState<AppRoute>(() =>
+    typeof window !== 'undefined' ? resolveRoute(window.location.pathname) : '/'
+  );
+
+  const {
+    menuItems,
+    categories,
+    papuaOrigins,
+    updateMenuItems,
+    updateCategories,
+    updatePapuaOrigins,
+    resetAll,
+  } = useWbfcCatalogData();
+
+  const { session, isAuthenticated, login, logout } = useAdminAuth();
+
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedOrigin, setSelectedOrigin] = useState<string>('Semua Asal');
   const [selectedTastingNote, setSelectedTastingNote] = useState<string>('Semua Notes');
-
-  // Modal states
   const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(null);
-  const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isTableModalOpen, setIsTableModalOpen] = useState(false);
-  const [isStandaloneModalOpen, setIsStandaloneModalOpen] = useState(false);
-  const [lastPlacedOrder, setLastPlacedOrder] = useState<PlacedOrder | null>(null);
-
-  // Cart state
-  const [cartItems, setCartItems] = useState<CartItem[]>([]);
-
-  // Device simulation toggle for desktop reviewers
   const [isPhoneFrame, setIsPhoneFrame] = useState(false);
 
+  const [cafeStatus, setCafeStatus] = useState(() => getCafeOperationalStatus());
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Parse table parameter on initial load
+  const navigateTo = (target: AppRoute) => {
+    if (typeof window !== 'undefined' && window.location.pathname !== target) {
+      window.history.pushState({}, '', target);
+    }
+    setRoute(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   useEffect(() => {
-    const table = parseTableNumber(window.location.search);
-    setTableNumber(table);
+    const onPopState = () => {
+      setRoute(resolveRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Filter menu items
+  useEffect(() => {
+    if (route === '/admin' && !isAuthenticated) {
+      window.history.replaceState({}, '', '/login');
+      setRoute('/login');
+    } else if (route === '/login' && isAuthenticated) {
+      window.history.replaceState({}, '', '/admin');
+      setRoute('/admin');
+    }
+  }, [route, isAuthenticated]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCafeStatus(getCafeOperationalStatus());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const originById = useMemo(() => {
+    return new Map(papuaOrigins.map((o) => [o.id, o]));
+  }, [papuaOrigins]);
+
   const filteredItems = useMemo(() => {
-    return MENU_ITEMS.filter((item) => {
-      // Category filter
-      let matchCategory = true;
-      if (selectedCategory === 'rekomendasi') {
-        matchCategory = !!item.isRecommended;
-      } else if (selectedCategory !== 'all') {
-        matchCategory = item.category === selectedCategory;
+    return menuItems.filter((item) => {
+      if (selectedCategory !== 'all' && item.category !== selectedCategory) {
+        return false;
       }
 
-      // Search query filter
-      let matchSearch = true;
+      const originObj = item.originId ? originById.get(item.originId) : undefined;
+      const itemNotes = originObj ? [originObj.tastingNotes] : item.tastingNotes || [];
+
+      if (selectedOrigin !== 'Semua Asal') {
+        if (item.originId !== selectedOrigin) return false;
+      }
+
+      if (selectedTastingNote !== 'Semua Notes') {
+        const hasNote = itemNotes.some(
+          (n) => n.toLowerCase() === selectedTastingNote.toLowerCase()
+        );
+        if (!hasNote) return false;
+      }
+
       if (searchQuery.trim().length > 0) {
         const query = searchQuery.toLowerCase().trim();
         const inName = item.name.toLowerCase().includes(query);
         const inDesc = item.description.toLowerCase().includes(query);
         const inComp = item.composition.toLowerCase().includes(query);
-        const inStory = item.story ? item.story.toLowerCase().includes(query) : false;
-        const inNotes = item.tastingNotes ? item.tastingNotes.some((n) => n.toLowerCase().includes(query)) : false;
-        matchSearch = inName || inDesc || inComp || inStory || inNotes;
-      }
-
-      // Tasting notes filter (specifically for Papua V60)
-      let matchTastingNote = true;
-      if (selectedTastingNote !== 'Semua Notes') {
-        matchTastingNote = !!(item.tastingNotes && item.tastingNotes.some((n) => n.includes(selectedTastingNote)));
-      }
-
-      return matchCategory && matchSearch && matchTastingNote;
-    });
-  }, [selectedCategory, searchQuery, selectedTastingNote]);
-
-  // Cart actions
-  const handleAddToCart = (newItem: CartItem) => {
-    setCartItems((prev) => {
-      const existingIdx = prev.findIndex((item) => item.cartItemId === newItem.cartItemId);
-      if (existingIdx >= 0) {
-        const updated = [...prev];
-        const current = updated[existingIdx];
-        const newQty = current.quantity + newItem.quantity;
-        const unitPrice = current.itemTotalPrice / current.quantity;
-        updated[existingIdx] = {
-          ...current,
-          quantity: newQty,
-          itemTotalPrice: unitPrice * newQty,
-        };
-        return updated;
-      }
-      return [...prev, newItem];
-    });
-  };
-
-  const handleUpdateQuantity = (cartItemId: string, newQty: number) => {
-    if (newQty <= 0) {
-      handleRemoveItem(cartItemId);
-      return;
-    }
-    setCartItems((prev) =>
-      prev.map((item) => {
-        if (item.cartItemId === cartItemId) {
-          const unitPrice = item.itemTotalPrice / item.quantity;
-          return {
-            ...item,
-            quantity: newQty,
-            itemTotalPrice: unitPrice * newQty,
-          };
+        const inOrigin =
+          (originObj?.name || item.originName || '').toLowerCase().includes(query) ||
+          (originObj?.region || item.region || '').toLowerCase().includes(query);
+        const inStory = (originObj?.story || item.story || '').toLowerCase().includes(query);
+        const inNotes = itemNotes.some((n) => n.toLowerCase().includes(query));
+        if (!inName && !inDesc && !inComp && !inOrigin && !inStory && !inNotes) {
+          return false;
         }
-        return item;
-      })
+      }
+
+      return true;
+    });
+  }, [menuItems, selectedCategory, selectedOrigin, selectedTastingNote, searchQuery, originById]);
+
+  const isGroupedMode =
+    selectedCategory === 'all' &&
+    searchQuery.trim().length === 0 &&
+    selectedOrigin === 'Semua Asal' &&
+    selectedTastingNote === 'Semua Notes';
+
+  const activeModalProduct = useMemo(() => {
+    if (!selectedProduct) return null;
+    return menuItems.find((m) => m.id === selectedProduct.id) || selectedProduct;
+  }, [selectedProduct, menuItems]);
+
+  const renderRouteContent = () => {
+    if (route === '/login') {
+      return (
+        <AdminLoginPage
+          onLogin={login}
+          onSuccess={() => navigateTo('/admin')}
+          onBackToCatalog={() => navigateTo('/')}
+        />
+      );
+    }
+
+    if (route === '/admin') {
+      if (!isAuthenticated || !session) {
+        return (
+          <AdminLoginPage
+            onLogin={login}
+            onSuccess={() => navigateTo('/admin')}
+            onBackToCatalog={() => navigateTo('/')}
+          />
+        );
+      }
+      return (
+        <AdminDashboardPage
+          session={session}
+          menuItems={menuItems}
+          categories={categories}
+          papuaOrigins={papuaOrigins}
+          isPhoneFrame={isPhoneFrame}
+          onUpdateMenuItems={updateMenuItems}
+          onUpdateCategories={updateCategories}
+          onUpdatePapuaOrigins={updatePapuaOrigins}
+          onResetAll={resetAll}
+          onLogout={() => {
+            logout();
+            navigateTo('/login');
+          }}
+          onViewCatalog={() => navigateTo('/')}
+        />
+      );
+    }
+
+    return (
+      <>
+        <Header
+          onFocusSearch={() => {
+            searchInputRef.current?.focus();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateAdmin={() => navigateTo(isAuthenticated ? '/admin' : '/login')}
+        />
+
+        <CategoryFilterBar
+          categories={categories}
+          papuaOrigins={papuaOrigins}
+          selectedCategory={selectedCategory}
+          onSelectCategory={(cat) => setSelectedCategory(cat)}
+          searchQuery={searchQuery}
+          onSearchChange={(q) => setSearchQuery(q)}
+          selectedOrigin={selectedOrigin}
+          onSelectOrigin={(orig) => setSelectedOrigin(orig)}
+          selectedTastingNote={selectedTastingNote}
+          onSelectTastingNote={(note) => setSelectedTastingNote(note)}
+          searchInputRef={searchInputRef}
+          totalResultsCount={filteredItems.length}
+        />
+
+        {/* Featured Papua Single Origin Banner */}
+        {(selectedCategory === 'papua-v60' || selectedOrigin !== 'Semua Asal') && (
+          <section className="px-3 @md:px-4 pt-3">
+            <div className="p-3.5 @xl:p-4 rounded-2xl bg-gradient-to-r from-yellow-500/15 via-[#18181d] to-[#131317] border border-yellow-400/35">
+              <div className="flex items-center gap-2 text-yellow-400 text-[11px] font-bold uppercase tracking-wider mb-1">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>100% Arabika Pedalaman Papua</span>
+              </div>
+              <h2 className="text-sm @xl:text-base font-extrabold text-white font-display">
+                Kopi Manual Brew V60 Single Origin Papua
+              </h2>
+              <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
+                Menghadirkan 6 biji kopi single origin full arabika dari pedalaman Papua: Tolikara, Oksibil, Okbab, Megapura, Tangma, dan Okhika. Klik tombol Lihat Menu untuk mengetahui detail asal biji, tasting notes, dan pilihan Hot atau Iced (Japanese).
+              </p>
+            </div>
+          </section>
+        )}
+
+        {/* Menu Grid */}
+        <main className="flex-1 px-3 @md:px-4 py-4 pb-12 min-w-0">
+          {filteredItems.length === 0 ? (
+            <div className="py-16 text-center space-y-3">
+              <div className="w-14 h-14 rounded-2xl bg-[#16161a] border border-yellow-400/25 flex items-center justify-center text-yellow-400/80 mx-auto">
+                <Coffee className="w-7 h-7" />
+              </div>
+              <h3 className="text-sm font-bold text-zinc-200">Menu tidak ditemukan</h3>
+              <p className="text-xs text-zinc-400 max-w-xs mx-auto">
+                Tidak ada menu yang cocok dengan kata kunci, asal biji Papua, atau tasting notes yang dipilih.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedOrigin('Semua Asal');
+                  setSelectedTastingNote('Semua Notes');
+                  setSelectedCategory('all');
+                }}
+                className="px-4 py-2 rounded-xl bg-yellow-400 text-zinc-950 font-extrabold text-xs hover:bg-yellow-300 transition-colors"
+              >
+                Reset Semua Filter
+              </button>
+            </div>
+          ) : isGroupedMode ? (
+            <div className="space-y-8">
+              {categories.map((cat) => {
+                const catItems = filteredItems.filter((item) => item.category === cat.id);
+                if (catItems.length === 0) return null;
+                return (
+                  <section key={cat.id} className="space-y-3">
+                    <div className="flex items-end justify-between gap-2 pb-2 border-b border-yellow-400/20">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="w-1.5 h-5 rounded-full bg-yellow-400 shrink-0" />
+                          <h2 className="text-sm @xl:text-base font-extrabold text-white font-display truncate">
+                            {cat.label}
+                          </h2>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 shrink-0">
+                            {catItems.length}
+                          </span>
+                        </div>
+                        {cat.description && (
+                          <p className="text-[11px] text-zinc-400 mt-0.5 pl-3.5 truncate">
+                            {cat.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 @2xl:grid-cols-2 @5xl:grid-cols-3 gap-3.5">
+                      {catItems.map((item) => (
+                        <ProductCard
+                          key={item.id}
+                          item={item}
+                          originInfo={item.originId ? originById.get(item.originId) : undefined}
+                          onSelect={(product) => setSelectedProduct(product)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 @2xl:grid-cols-2 @5xl:grid-cols-3 gap-3.5">
+              {filteredItems.map((item) => (
+                <ProductCard
+                  key={item.id}
+                  item={item}
+                  originInfo={item.originId ? originById.get(item.originId) : undefined}
+                  onSelect={(product) => setSelectedProduct(product)}
+                />
+              ))}
+            </div>
+          )}
+        </main>
+
+        {/* Official WBFC Footer */}
+        <footer className="px-4 py-7 border-t border-yellow-400/20 bg-[#09090b] text-zinc-400 text-xs">
+          <div className="max-w-4xl mx-auto flex flex-col items-center text-center space-y-3">
+            <div className="flex flex-col items-center gap-2">
+              <WbLogo size="md" showBadgeText={true} />
+              <div className="space-y-0.5">
+                <span className="font-extrabold text-white uppercase font-display tracking-wide text-sm block">
+                  {CAFE_INFO.name}
+                </span>
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-yellow-400">
+                  <AtSign className="w-3 h-3" />
+                  <span>{CAFE_INFO.handle}</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col @xl:flex-row flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-zinc-300">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                <span>{CAFE_INFO.address}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                <span>{CAFE_INFO.operationalLabel}</span>
+              </span>
+            </div>
+
+            <div
+              className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-[11px] font-bold ${
+                cafeStatus.isOpen
+                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/35'
+                  : 'bg-rose-500/10 text-rose-300 border-rose-500/35'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  cafeStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
+                }`}
+              />
+              <span>
+                Status Kafe: {cafeStatus.label} ({cafeStatus.currentTimeWib})
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-zinc-400 pt-1">
+              <span className="inline-flex items-center gap-1">
+                <Phone className="w-3 h-3 text-yellow-400" />
+                <span>{CAFE_INFO.phone}</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Instagram className="w-3 h-3 text-yellow-400" />
+                <span>{CAFE_INFO.instagram}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => navigateTo(isAuthenticated ? '/admin' : '/login')}
+                className="inline-flex items-center gap-1 text-zinc-300 hover:text-yellow-400 transition-colors underline underline-offset-2"
+              >
+                <ShieldCheck className="w-3 h-3 text-yellow-400" />
+                <span>Portal Admin</span>
+              </button>
+            </div>
+
+            <div className="pt-2 text-[10px] text-zinc-500">
+              Katalog Menu Digital Kopi Single Origin Papua • Pemesanan Langsung di Kasir
+            </div>
+          </div>
+        </footer>
+
+        <ProductModal
+          item={activeModalProduct}
+          categories={categories}
+          originInfo={
+            activeModalProduct?.originId
+              ? originById.get(activeModalProduct.originId)
+              : undefined
+          }
+          isPhoneFrame={isPhoneFrame}
+          onClose={() => setSelectedProduct(null)}
+        />
+      </>
     );
   };
 
-  const handleRemoveItem = (cartItemId: string) => {
-    setCartItems((prev) => prev.filter((item) => item.cartItemId !== cartItemId));
-  };
-
-  const handleClearCart = () => {
-    setCartItems([]);
-  };
-
-  const { subtotal, totalItemsCount } = calculateCartTotals(cartItems);
-
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   return (
-    <div className={`min-h-screen bg-[#121212] text-[#F4F4F5] flex flex-col items-center transition-all ${isPhoneFrame ? 'py-4 sm:py-8 bg-zinc-950/90' : ''}`}>
-      {/* Top Device Simulation Bar (Only on Desktop) */}
-      <div className="w-full max-w-6xl px-4 py-2 hidden md:flex items-center justify-between text-xs text-zinc-400 border-b border-zinc-800/40 mb-1">
+    <div
+      className={`min-h-screen bg-[#0b0b0d] text-[#F4F4F5] flex flex-col items-center transition-all ${
+        isPhoneFrame ? 'py-4 sm:py-6 bg-[#060607]' : ''
+      }`}
+    >
+      {/* Top Desktop Preview Switcher */}
+      <div className="w-full max-w-7xl px-4 py-2 hidden md:flex items-center justify-between text-xs text-zinc-400 border-b border-zinc-800/60 mb-1 print:hidden">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Waanal Brothers Digital Menu Live Preview (Meja {tableNumber})</span>
+          <span
+            className={`w-2 h-2 rounded-full ${
+              cafeStatus.isOpen ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+            }`}
+          />
+          <span>
+            {CAFE_INFO.name} (@{CAFE_INFO.handle}) • {cafeStatus.currentTimeWib}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={() => setIsPhoneFrame(false)}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors ${
               !isPhoneFrame ? 'bg-zinc-800 text-white font-bold' : 'text-zinc-400 hover:text-white'
@@ -152,9 +426,12 @@ export default function App() {
             <span>Responsive Lebar</span>
           </button>
           <button
+            type="button"
             onClick={() => setIsPhoneFrame(true)}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs transition-colors ${
-              isPhoneFrame ? 'bg-amber-500 text-zinc-950 font-bold' : 'text-zinc-400 hover:text-white'
+              isPhoneFrame
+                ? 'bg-yellow-400 text-zinc-950 font-extrabold'
+                : 'text-zinc-400 hover:text-white'
             }`}
           >
             <Smartphone className="w-3.5 h-3.5" />
@@ -163,155 +440,18 @@ export default function App() {
         </div>
       </div>
 
-      {/* Main Container / Mobile Frame Wrapper */}
+      {/* Main @container Shell (Strict 390px width + overflow-x-hidden when simulating phone) */}
       <div
-        className={`w-full flex-1 flex flex-col bg-[#121212] transition-all ${
+        className={`@container w-full flex-1 flex flex-col bg-[#0b0b0d] transition-all overflow-x-hidden ${
           isPhoneFrame
-            ? 'max-w-[420px] rounded-[36px] border-4 border-zinc-800 shadow-2xl overflow-hidden my-2 min-h-[844px]'
+            ? 'w-[390px] max-w-[390px] rounded-[34px] border-4 border-zinc-800 shadow-2xl shadow-black my-2 min-h-[844px]'
+            : route === '/admin'
+            ? 'max-w-7xl'
             : 'max-w-6xl'
         }`}
       >
-        {/* Header */}
-        <Header
-          tableNumber={tableNumber}
-          onOpenTableModal={() => setIsTableModalOpen(true)}
-          onOpenStandaloneModal={() => setIsStandaloneModalOpen(true)}
-          onFocusSearch={() => {
-            searchInputRef.current?.focus();
-            scrollToTop();
-          }}
-          searchQuery={searchQuery}
-        />
-
-        {/* Category & Search Filter Bar */}
-        <CategoryFilterBar
-          selectedCategory={selectedCategory}
-          onSelectCategory={(cat) => setSelectedCategory(cat)}
-          searchQuery={searchQuery}
-          onSearchChange={(q) => setSearchQuery(q)}
-          selectedTastingNote={selectedTastingNote}
-          onSelectTastingNote={(note) => setSelectedTastingNote(note)}
-          searchInputRef={searchInputRef}
-          totalResultsCount={filteredItems.length}
-        />
-
-        {/* Featured Hero Banner for Papua Single Origin */}
-        {selectedCategory === 'papua-v60' && (
-          <section className="px-4 pt-3">
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-950/40 via-zinc-900 to-zinc-900 border border-amber-500/30">
-              <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider mb-1">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>100% Arabika Pedalaman Papua</span>
-              </div>
-              <h2 className="text-base font-extrabold text-white font-display">
-                Manual Brew V60 Pegunungan Tengah Papua
-              </h2>
-              <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                Dipanen langsung dari kebun rakyat organik di Tolikara, Pegunungan Bintang (Oksibil & Okbab), Yahukimo (Tangma), hingga Wamena Jayawijaya. Disajikan manual brew V60 dengan metode Hot atau Iced Japanese.
-              </p>
-            </div>
-          </section>
-        )}
-
-        {/* Main Content Grid */}
-        <main className="flex-1 px-4 py-4 pb-28">
-          {filteredItems.length === 0 ? (
-            <div className="py-16 text-center space-y-3">
-              <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500 mx-auto">
-                <Coffee className="w-7 h-7" />
-              </div>
-              <h3 className="text-sm font-bold text-zinc-200">Menu tidak ditemukan</h3>
-              <p className="text-xs text-zinc-400 max-w-xs mx-auto">
-                Tidak ada menu yang cocok dengan kata kunci atau filter tasting notes yang Anda pilih.
-              </p>
-              <button
-                onClick={() => {
-                  setSearchQuery('');
-                  setSelectedTastingNote('Semua Notes');
-                  setSelectedCategory('all');
-                }}
-                className="px-4 py-2 rounded-xl bg-amber-500 text-zinc-950 font-bold text-xs hover:bg-amber-400 transition-colors"
-              >
-                Reset Semua Filter
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {filteredItems.map((item) => (
-                <ProductCard
-                  key={item.id}
-                  item={item}
-                  onSelect={(product) => setSelectedProduct(product)}
-                />
-              ))}
-            </div>
-          )}
-        </main>
-
-        {/* Footer Info */}
-        <footer className="px-4 py-6 border-t border-zinc-800/60 bg-zinc-950 text-center space-y-2 text-zinc-400 text-xs">
-          <div className="flex items-center justify-center gap-2">
-            <span className="font-extrabold text-zinc-200 uppercase font-display tracking-wide">
-              WAANAL BROTHERS FOOD & COFFEE
-            </span>
-            <span>•</span>
-            <span className="text-amber-400 font-semibold">Bandung</span>
-          </div>
-          <p className="text-[11px] text-zinc-400 max-w-md mx-auto">
-            Jl. Batununggal Indah I No. 66, Mengger, Kec. Bandung Kidul, Kota Bandung, Jawa Barat 40267.
-          </p>
-          <div className="pt-2 text-[10px] text-zinc-400">
-            Katalog Digital QR Code • Pemesanan Mandiri Kasir
-          </div>
-        </footer>
+        {renderRouteContent()}
       </div>
-
-      {/* Floating Cart Sticky Bar */}
-      <FloatingCartBar
-        totalItemsCount={totalItemsCount}
-        subtotal={subtotal}
-        tableNumber={tableNumber}
-        onOpenCart={() => setIsCartOpen(true)}
-      />
-
-      {/* Modals */}
-      <ProductModal
-        item={selectedProduct}
-        onClose={() => setSelectedProduct(null)}
-        onAddToCart={handleAddToCart}
-      />
-
-      <CartModal
-        isOpen={isCartOpen}
-        onClose={() => setIsCartOpen(false)}
-        items={cartItems}
-        tableNumber={tableNumber}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveItem}
-        onClearCart={handleClearCart}
-        onOrderSuccess={(order) => {
-          setIsCartOpen(false);
-          setLastPlacedOrder(order);
-        }}
-      />
-
-      <OrderSuccessModal
-        order={lastPlacedOrder}
-        onClose={() => setLastPlacedOrder(null)}
-        onNewOrder={() => setLastPlacedOrder(null)}
-      />
-
-      <TableQrModal
-        isOpen={isTableModalOpen}
-        onClose={() => setIsTableModalOpen(false)}
-        currentTable={tableNumber}
-        onSelectTable={(newTable) => setTableNumber(newTable)}
-      />
-
-      <StandaloneCodeModal
-        isOpen={isStandaloneModalOpen}
-        onClose={() => setIsStandaloneModalOpen(false)}
-      />
     </div>
   );
 }

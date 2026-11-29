@@ -1,76 +1,102 @@
-import React from 'react';
-import { Coffee, MapPin, QrCode, Search, FileCode, Check } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Clock, MapPin, Search, ShieldCheck, AtSign } from 'lucide-react';
+import { CAFE_INFO } from '../data/menuData';
+import { getCafeOperationalStatus } from '../utils/formatters';
+import { WbLogo } from './WbLogo';
 
 interface HeaderProps {
-  tableNumber: string;
-  onOpenTableModal: () => void;
-  onOpenStandaloneModal: () => void;
   onFocusSearch: () => void;
-  searchQuery: string;
+  onNavigateAdmin: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({
-  tableNumber,
-  onOpenTableModal,
-  onOpenStandaloneModal,
-  onFocusSearch,
-}) => {
+export const Header: React.FC<HeaderProps> = ({ onFocusSearch, onNavigateAdmin }) => {
+  const [status, setStatus] = useState(() => getCafeOperationalStatus());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setStatus(getCafeOperationalStatus());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
   return (
-    <header className="sticky top-0 z-30 bg-[#121212]/95 backdrop-blur-md border-b border-zinc-800/80 transition-all">
-      <div className="max-w-6xl mx-auto px-4 py-3">
-        <div className="flex items-center justify-between gap-3">
-          {/* Brand Info */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-black font-bold shadow-lg shadow-amber-500/20 shrink-0">
-              <Coffee className="w-5 h-5 text-zinc-950 stroke-[2.5]" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-white uppercase truncate font-display">
-                  WAANAL BROTHERS
-                </h1>
-                <span className="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 shrink-0">
-                  Food & Coffee
+    <header className="sticky top-0 z-30 w-full bg-[#101013]/95 backdrop-blur-md border-b border-yellow-400/20 transition-all">
+      <div className="w-full max-w-6xl mx-auto px-3 @md:px-4 py-2.5 @md:py-3">
+        {/* Top Row: WB Logo + Profile Identity + Actions */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <WbLogo size="md" showBadgeText={true} />
+
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[13px] @xl:text-base font-extrabold tracking-tight text-white font-display leading-tight truncate">
+                {CAFE_INFO.name}
+              </h1>
+              <div className="flex items-center gap-2 flex-wrap mt-0.5 min-w-0">
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-yellow-400 truncate">
+                  <AtSign className="w-3 h-3 shrink-0" />
+                  <span>{CAFE_INFO.handle}</span>
+                </span>
+                <span className="text-zinc-600 text-[10px] hidden @xl:inline">•</span>
+                <span className="hidden @xl:inline-flex items-center gap-1 text-[11px] text-zinc-400 truncate">
+                  <MapPin className="w-3 h-3 text-yellow-400 shrink-0" />
+                  <span className="truncate">{CAFE_INFO.address}</span>
                 </span>
               </div>
-              <p className="flex items-center gap-1 text-[11px] sm:text-xs text-zinc-400 truncate">
-                <MapPin className="w-3 h-3 text-amber-500 shrink-0" />
-                <span className="truncate">Jl. Batununggal Indah I No. 66, Bandung</span>
-              </p>
             </div>
           </div>
 
-          {/* Action Area: Dynamic Table Badge & Utility Tools */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Table Number Badge (Interactive) */}
+          {/* Right Action Buttons */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
-              onClick={onOpenTableModal}
-              title="Klik untuk ganti atau uji QR Meja"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800/90 hover:bg-zinc-700/90 text-amber-400 border border-amber-500/30 transition-all shadow-sm active:scale-95 text-xs font-semibold"
-            >
-              <QrCode className="w-3.5 h-3.5 text-amber-400" />
-              <span>Meja {tableNumber}</span>
-              <span className="text-[10px] text-zinc-400 font-normal hidden xs:inline">(Ubah)</span>
-            </button>
-
-            {/* Standalone 1-File Code Viewer */}
-            <button
-              onClick={onOpenStandaloneModal}
-              title="Lihat & Salin Kode 1 File index.html Standalone untuk Tugas/Skripsi"
-              className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-medium border border-zinc-700 transition-colors"
-            >
-              <FileCode className="w-3.5 h-3.5 text-amber-400" />
-              <span>Kode 1-File</span>
-            </button>
-
-            {/* Quick Search Trigger */}
-            <button
+              type="button"
               onClick={onFocusSearch}
               aria-label="Cari Menu"
-              className="w-8 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center text-zinc-300 transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#19191e] hover:bg-[#23232a] text-zinc-200 border border-zinc-800 hover:border-yellow-400/40 text-xs font-medium transition-colors"
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-3.5 h-3.5 text-yellow-400" />
+              <span className="hidden @2xl:inline">Cari</span>
             </button>
+
+            <button
+              type="button"
+              onClick={onNavigateAdmin}
+              title="Masuk ke Dashboard Admin WBFC"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-zinc-950 text-xs font-bold transition-colors shadow-sm"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Admin</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Address Line on Mobile + Operational Status & Hours Strip */}
+        <div className="mt-2 pt-2 border-t border-zinc-800/80 space-y-1">
+          <p className="@xl:hidden flex items-center gap-1 text-[10px] text-zinc-400 min-w-0">
+            <MapPin className="w-3 h-3 text-yellow-400 shrink-0" />
+            <span className="truncate">{CAFE_INFO.address}</span>
+          </p>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] @xl:text-[11px]">
+            <span
+              title={`${status.subLabel} (${status.currentTimeWib})`}
+              className={`inline-flex items-center gap-1.5 font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                status.isOpen
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                  : 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  status.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'
+                }`}
+              />
+              <span>{status.label}</span>
+            </span>
+
+            <span className="inline-flex items-center gap-1 text-zinc-300 min-w-0 font-medium">
+              <Clock className="w-3 h-3 text-yellow-400 shrink-0" />
+              <span className="truncate">{CAFE_INFO.operationalLabel}</span>
+            </span>
           </div>
         </div>
       </div>
