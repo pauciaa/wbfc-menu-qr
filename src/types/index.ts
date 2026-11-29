@@ -1,29 +1,24 @@
-export type CategoryId =
-  | 'all'
-  | 'rekomendasi'
-  | 'papua-v60'
-  | 'espresso'
-  | 'non-coffee'
-  | 'makanan'
-  | 'snack';
+export type CategoryId = 'all' | 'papua-v60' | 'espresso' | 'makanan' | 'snack' | string;
 
 export interface Category {
   id: CategoryId;
   label: string;
+  description?: string;
   iconName: string;
 }
 
-export type PapuaTastingNote =
-  | 'Caramel'
-  | 'Brown Sugar'
-  | 'Cinnamon'
-  | 'Black Tea, Nutty'
-  | 'Black Currant'
-  | 'Brown Sugar & Dark Chocolate';
-
-export interface AddOnOption {
+export interface PapuaOrigin {
   id: string;
   name: string;
+  region: string;
+  tastingNotes: string;
+  altitude: string;
+  process: string;
+  story: string;
+}
+
+export interface VariantPrice {
+  label: string;
   price: number;
 }
 
@@ -31,58 +26,32 @@ export interface MenuItem {
   id: string;
   name: string;
   category: CategoryId;
+  subGroup?: string;
   price: number;
+  priceHot?: number;
+  priceIced?: number;
+  portionLabel?: string;
   description: string;
   composition: string;
   image: string;
-  badge?: '100% Kopi Papua' | 'Best Seller' | 'Stok Habis' | 'Signature';
+  tempImages?: {
+    Hot?: string;
+    Iced?: string;
+  };
+  badge?: '100% Kopi Papua' | 'Best Seller' | 'Signature' | 'Non-Coffee' | string;
   isAvailable: boolean;
   isRecommended?: boolean;
-  tastingNotes?: PapuaTastingNote[];
+  originId?: string;
+  originName?: string;
+  tastingNotes?: string[];
   story?: string;
   region?: string;
   altitude?: string;
   process?: string;
-  defaultTemp?: 'Hot' | 'Iced Japanese' | 'Iced';
-  temperatureOptions?: ('Hot' | 'Iced Japanese' | 'Iced')[];
-  sweetnessOptions?: ('Normal' | 'Less Sugar' | 'Less Sugar (50%)' | 'Less Sweet' | 'No Sugar')[];
-  iceOptions?: ('Normal Ice' | 'Less Ice' | 'No Ice')[];
-  espressoShotOptions?: ('Single' | 'Double' | 'Ristretto')[];
-  flavorOptions?: string[]; // e.g. for milkshake: Vanilla, Strawberry, Coklat; Indomie: Kuah, Goreng
-  availableAddOns?: AddOnOption[];
-}
-
-export interface SelectedOptions {
-  temperature?: string;
-  sweetness?: string;
-  ice?: string;
-  espressoShot?: string;
-  flavor?: string;
-  selectedAddOns: AddOnOption[];
-  note: string;
-}
-
-export interface CartItem {
-  cartItemId: string; // unique per configuration
-  menuItem: MenuItem;
-  quantity: number;
-  selectedOptions: SelectedOptions;
-  itemTotalPrice: number; // (base + addons) * quantity
-}
-
-export interface OrderCustomer {
-  name: string;
-  phone: string;
-  tableNumber: string;
-}
-
-export interface PlacedOrder {
-  orderCode: string;
-  customer: OrderCustomer;
-  items: CartItem[];
-  subtotal: number;
-  tax: number;
-  grandTotal: number;
-  createdAt: string;
-  status: 'Menunggu di Kasir' | 'Diproses' | 'Selesai';
+  defaultTemp?: 'Hot' | 'Iced' | 'Iced (Japanese)';
+  temperatureOptions?: ('Hot' | 'Iced' | 'Iced (Japanese)')[];
+  flavorOptions?: string[];
+  variantPrices?: VariantPrice[];
+  originBadgeLabel?: string;
+  imageCropClass?: string;
 }

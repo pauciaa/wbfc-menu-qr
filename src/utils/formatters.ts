@@ -1,4 +1,5 @@
-import { AddOnOption, CartItem, PlacedOrder } from '../types';
+import { CAFE_INFO } from '../data/menuData';
+import { MenuItem } from '../types';
 
 export function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', {
@@ -9,73 +10,77 @@ export function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
-export function parseTableNumber(searchParams: string): string {
-  const params = new URLSearchParams(searchParams);
-  const table = params.get('table') || params.get('meja') || params.get('t');
-  if (table && table.trim().length > 0) {
-    return table.trim();
+/**
+ * Formats menu item price for card display, handling dual Hot/Iced or variant prices cleanly.
+ */
+export function formatMenuPriceLabel(item: MenuItem): string {
+  if (item.variantPrices && item.variantPrices.length > 1) {
+    const prices = item.variantPrices.map((v) => v.price);
+    const min = Math.min(...prices);
+    const max = Math.max(...prices);
+    if (min !== max) {
+      return `${formatRupiah(min)} – ${formatRupiah(max)}`;
+    }
   }
-  return '43'; // Default meja demo sesuai request
+  if (item.priceHot !== undefined && item.priceIced !== undefined && item.priceHot !== item.priceIced) {
+    const min = Math.min(item.priceHot, item.priceIced);
+    const max = Math.max(item.priceHot, item.priceIced);
+    return `${formatRupiah(min)} – ${formatRupiah(max)}`;
+  }
+  return formatRupiah(item.price);
 }
 
-export function calculateSingleItemPrice(basePrice: number, selectedAddOns: AddOnOption[] = []): number {
-  const addOnsTotal = selectedAddOns.reduce((sum, addOn) => sum + (addOn.price || 0), 0);
-  return basePrice + addOnsTotal;
+/**
+ * Resolves the price of a menu item given a selected temperature or variant.
+ */
+export function getPriceForSelection(
+  item: MenuItem,
+  selectedTemp?: string,
+  selectedVariantPrice?: number
+): number {
+  if (selectedVariantPrice !== undefined) {
+    return selectedVariantPrice;
+  }
+  if (selectedTemp === 'Hot' && item.priceHot !== undefined) {
+    return item.priceHot;
+  }
+  if ((selectedTemp === 'Iced' || selectedTemp === 'Iced (Japanese)') && item.priceIced !== undefined) {
+    return item.priceIced;
+  }
+  return item.price;
 }
 
-export function calculateCartTotals(items: CartItem[]): { subtotal: number; tax: number; grandTotal: number; totalItemsCount: number } {
-  const subtotal = items.reduce((sum, item) => sum + item.itemTotalPrice, 0);
-  // Cafe policy: harga sudah termasuk tax atau PB1 10%
-  const tax = Math.round(subtotal * 0.1);
-  const grandTotal = subtotal + tax;
-  const totalItemsCount = items.reduce((sum, item) => sum + item.quantity, 0);
-  return { subtotal, tax, grandTotal, totalItemsCount };
+export interface CafeOperationalStatus {
+  isOpen: boolean;
+  currentTimeWib: string;
+  label: string;
+  subLabel: string;
 }
 
-export function generateOrderCode(tableNumber: string): string {
-  const cleanTable = tableNumber.replace(/[^0-9a-zA-Z]/g, '') || '01';
-  const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  return `WBFC-${cleanTable}-${randomSuffix}`;
-}
-
-export function formatWhatsAppMessage(order: PlacedOrder): string {
-  const lines: string[] = [
-    `*PESANAN MENU DIGITAL WBFC BANDUNG*`,
-    `--------------------------------------`,
-    `*Kode Pesanan:* ${order.orderCode}`,
-    `*Nomor Meja:* Meja ${order.customer.tableNumber}`,
-    `*Atas Nama:* ${order.customer.name}`,
-    order.customer.phone ? `*No. WA:* ${order.customer.phone}` : '',
-    `*Waktu:* ${order.createdAt}`,
-    `--------------------------------------`,
-    `*RINCIAN PESANAN:*`,
-  ];
-
-  order.items.forEach((item, idx) => {
-    const opts: string[] = [];
-    if (item.selectedOptions.temperature) opts.push(item.selectedOptions.temperature);
-    if (item.selectedOptions.sweetness) opts.push(item.selectedOptions.sweetness);
-    if (item.selectedOptions.ice) opts.push(item.selectedOptions.ice);
-    if (item.selectedOptions.espressoShot) opts.push(item.selectedOptions.espressoShot);
-    if (item.selectedOptions.flavor) opts.push(item.selectedOptions.flavor);
-    item.selectedOptions.selectedAddOns.forEach((a) => opts.push(`+${a.name}`));
-
-    lines.push(`${idx + 1}. *${item.menuItem.name}* (x${item.quantity}) - ${formatRupiah(item.itemTotalPrice)}`);
-    if (opts.length > 0) {
-      lines.push(`   _Varian: ${opts.join(', ')}_`);
-    }
-    if (item.selectedOptions.note) {
-      lines.push(`   _Catatan: "${item.selectedOptions.note}"_`);
-    }
+/**
+ * Computes live open/closed status based on WIB (Asia/Jakarta, 07.00 - 22.00 WIB).
+ */
+export function getCafeOperationalStatus(date: Date = new Date()): CafeOperationalStatus {
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
   });
+  const formatted = formatter.format(date); // "HH:MM"
+  const [hourStr, minuteStr] = formatted.split(':');
+  const hour = parseInt(hourStr, 10);
+  const minute = parseInt(minuteStr, 10);
+  const totalMinutes = hour * 60 + minute;
 
-  lines.push(`--------------------------------------`);
-  lines.push(`*Subtotal:* ${formatRupiah(order.subtotal)}`);
-  lines.push(`*PB1 (10%):* ${formatRupiah(order.tax)}`);
-  lines.push(`*TOTAL BAYAR:* ${formatRupiah(order.grandTotal)}`);
-  lines.push(`*Metode:* Bayar di Kasir (Tunai / QRIS)`);
-  lines.push(`--------------------------------------`);
-  lines.push(`_Tunjukkan QR Code / Kode Pesanan ini ke kasir WBFC Batununggal._`);
+  const openMinutes = CAFE_INFO.openHour * 60;
+  const closeMinutes = CAFE_INFO.closeHour * 60;
+  const isOpen = totalMinutes >= openMinutes && totalMinutes < closeMinutes;
 
-  return lines.filter(Boolean).join('\n');
+  return {
+    isOpen,
+    currentTimeWib: `${hourStr}.${minuteStr} WIB`,
+    label: isOpen ? 'Buka Sekarang' : 'Tutup Sekarang',
+    subLabel: CAFE_INFO.operationalLabel,
+  };
 }
