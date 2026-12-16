@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\StoreSetting;
 use Carbon\Carbon;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -40,6 +42,24 @@ class AppServiceProvider extends ServiceProvider
                 $cartSubtotal += $qty * (int) ($item['unit_price'] ?? 0);
             }
 
+            $ppn = StoreSetting::ppnConfig();
+
+            $cafeGalleryPhotos = [];
+            $cafeDir = public_path('images/Cafe');
+            if (File::isDirectory($cafeDir)) {
+                $allowedExt = ['jpg', 'jpeg', 'png', 'webp'];
+                $cafeGalleryPhotos = collect(File::files($cafeDir))
+                    ->filter(fn (\SplFileInfo $file) => in_array(strtolower($file->getExtension()), $allowedExt, true))
+                    ->sortBy(fn (\SplFileInfo $file) => $file->getFilename())
+                    ->map(fn (\SplFileInfo $file) => [
+                        'filename' => $file->getFilename(),
+                        'path' => 'images/Cafe/' . $file->getFilename(),
+                        'url' => asset('images/Cafe/' . $file->getFilename()),
+                    ])
+                    ->values()
+                    ->all();
+            }
+
             $view->with('cafeInfo', [
                 'name' => 'Waanal Brothers Food & Coffee',
                 'short_name' => 'WB Food & Coffee',
@@ -52,6 +72,10 @@ class AppServiceProvider extends ServiceProvider
                 'is_open' => $isOpen,
                 'status_label' => $isOpen ? 'Buka Sekarang' : 'Tutup Sementara',
                 'current_time_wib' => $nowWib->format('H:i') . ' WIB',
+            ])->with('cafeGalleryPhotos', $cafeGalleryPhotos)->with('ppnConfig', [
+                'enabled' => $ppn['enabled'],
+                'rate' => $ppn['rate'],
+                'formatted_rate' => StoreSetting::formatRate($ppn['rate']),
             ])->with('cartSummary', [
                 'count' => $cartCount,
                 'subtotal' => $cartSubtotal,

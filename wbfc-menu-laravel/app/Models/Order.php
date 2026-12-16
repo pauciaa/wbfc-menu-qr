@@ -20,6 +20,7 @@ class Order extends Model
         'subtotal',
         'discount',
         'surcharge',
+        'tax_rate',
         'tax',
         'total',
         'status',
@@ -31,9 +32,15 @@ class Order extends Model
             'subtotal' => 'integer',
             'discount' => 'integer',
             'surcharge' => 'integer',
+            'tax_rate' => 'float',
             'tax' => 'integer',
             'total' => 'integer',
         ];
+    }
+
+    public function getFormattedTaxRateAttribute(): string
+    {
+        return StoreSetting::formatRate((float) ($this->tax_rate ?? 0));
     }
 
     public function getRouteKeyName(): string

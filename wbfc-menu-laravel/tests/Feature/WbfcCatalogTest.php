@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Category;
 use App\Models\CoffeeOrigin;
 use App\Models\Menu;
+use App\Models\Order;
+use App\Models\StoreSetting;
 use App\Models\User;
 use Database\Seeders\WbfcCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,7 +32,6 @@ class WbfcCatalogTest extends TestCase
         $initialOriginCount = CoffeeOrigin::count();
         $initialUserCount = User::count();
 
-        // Jalankan ulang seeder untuk membuktikan sifat idempoten (firstOrCreate)
         $this->seed(WbfcCatalogSeeder::class);
 
         $this->assertSame(4, $initialCategoryCount);
@@ -50,40 +51,36 @@ class WbfcCatalogTest extends TestCase
         }
     }
 
-    public function test_public_catalog_loads_without_login_and_supports_filters_and_qr_table(): void
+    public function test_public_catalog_has_welcome_hero_google_maps_and_no_admin_links(): void
     {
         $response = $this->get('/?table=07');
         $response->assertOk();
         $response->assertSee('Waanal Brothers Food & Coffee');
         $response->assertSee('Meja #07');
+        $response->assertSee('Lihat Menu');
+        $response->assertSee('Menu Bestseller');
+        $response->assertSee('Harga menu belum termasuk PPN');
+        $response->assertSee('Buka di Google Maps');
         $response->assertSee('Tolikara V60');
+
+        // Pastikan tidak ada link/tombol menuju panel admin di halaman publik
+        $response->assertDontSee('/admin/login');
+        $response->assertDontSee('/admin/dashboard');
+        $response->assertDontSee('Masuk Pengelola (Admin WBFC)');
+
+        // Pastikan kartu Bestseller bersih (tanpa harga/tombol pesan) dan punya kontrol slider
+        $response->assertSee('bestseller-carousel');
+        $response->assertDontSee('Mulai dari');
+        $response->assertDontSee('+ Pesan');
 
         // Route shortcut QR meja (/meja/{table})
         $this->get('/meja/12')->assertRedirect('/?table=12');
 
-        // Pencarian kata kunci
-        $searchRes = $this->get('/?q=Wanagon');
-        $searchRes->assertOk();
-        $searchRes->assertSee('Wanagon');
-        $searchRes->assertDontSee('Nasgor Terasi');
-
-        // Filter kategori
-        $catRes = $this->get('/?category=snacks');
-        $catRes->assertOk();
-        $catRes->assertSee('Gisei Pu Banana');
-        $catRes->assertDontSee('Tolikara V60');
-
-        // Filter asal biji kopi Papua
-        $originRes = $this->get('/?origin=okbab');
-        $originRes->assertOk();
-        $originRes->assertSee('Okbab V60');
-        $originRes->assertDontSee('Tolikara V60');
-
-        // Filter tasting notes
-        $noteRes = $this->get('/?tasting_note=Black+Currant');
-        $noteRes->assertOk();
-        $noteRes->assertSee('Tangma V60');
-        $noteRes->assertDontSee('Oksibil V60');
+        // Pencarian & filter pada grid menu
+        $this->get('/?q=Wanagon')->assertOk()->assertSee('Wanagon')->assertDontSee('Nasi Ayam Rica');
+        $this->get('/?category=snacks')->assertOk()->assertSee('Gisei Pu Banana')->assertDontSee('Nasi Ayam Rica');
+        $this->get('/?origin=okbab')->assertOk()->assertSee('Okbab V60')->assertDontSee('Tolikara V60');
+        $this->get('/?tasting_note=Black+Currant')->assertOk()->assertSee('Tangma V60')->assertDontSee('Oksibil V60');
     }
 
     public function test_menu_detail_displays_papua_education_panel_for_v60(): void
@@ -97,39 +94,43 @@ class WbfcCatalogTest extends TestCase
         $response->assertSee('1.950 – 2.150 mdpl');
         $response->assertSee('Natural Double Fermentation');
         $response->assertSee('Meja #05');
+        $response->assertDontSee('/admin/login');
     }
 
     public function test_admin_routes_require_authentication_and_login_works(): void
     {
-        // Guest diarahkan ke /admin/login (dan URL intended tersimpan)
         $this->get('/admin/menus/create')->assertRedirect('/admin/login');
         $this->get('/admin/dashboard')->assertRedirect('/admin/login');
 
-        // Password ter-hash dengan bcrypt
         $admin = User::where('email', 'admin@wbfcbandung.id')->firstOrFail();
         $this->assertTrue(Hash::check('wbfcadmin123', $admin->password));
         $this->assertNotEquals('wbfcadmin123', $admin->password);
 
-        // Login gagal
         $this->post('/admin/login', [
             'email' => 'admin@wbfcbandung.id',
             'password' => 'salah-password',
         ])->assertSessionHasErrors('email');
         $this->assertGuest();
 
-        // Login berhasil
         $this->post('/admin/login', [
             'email' => 'admin@wbfcbandung.id',
             'password' => 'wbfcadmin123',
         ])->assertRedirect('/admin/dashboard');
         $this->assertAuthenticatedAs($admin);
 
-        // Dashboard menampilkan ringkasan
+        // Dashboard menampilkan ringkasan dan tidak lagi menaruh QR generator di bawah daftar menu
         $dash = $this->get('/admin/dashboard');
         $dash->assertOk();
         $dash->assertSee('Dashboard Pengelola Menu WBFC');
+        $dash->assertDontSee('Generator Tautan QR Code Meja Pelanggan');
 
-        // Logout berhasil
+        // Halaman Pesanan Kasir menampilkan pengaturan PPN dan Generator QR 13 Meja
+        $ordersPage = $this->get('/admin/orders');
+        $ordersPage->assertOk();
+        $ordersPage->assertSee('Pengaturan PPN Kasir');
+        $ordersPage->assertSee('Meja 01');
+        $ordersPage->assertSee('Meja 13');
+
         $this->post('/admin/logout')->assertRedirect('/admin/login');
         $this->assertGuest();
     }
@@ -143,9 +144,8 @@ class WbfcCatalogTest extends TestCase
 
         $this->actingAs($admin);
 
-        // 1. CREATE menu dengan unggah foto (fake file JPEG valid tanpa butuh GD)
         $fakePhoto = UploadedFile::fake()->create('papua-special.jpg', 120, 'image/jpeg');
-        $createRes = $this->post('/admin/menus', [
+        $this->post('/admin/menus', [
             'name' => 'Tolikara Reserve V60',
             'category_id' => $category->id,
             'coffee_origin_id' => $origin->id,
@@ -157,17 +157,18 @@ class WbfcCatalogTest extends TestCase
             'serving_options_text' => 'Hot, Iced (Japanese)',
             'description' => 'Edisi terbatas Arabika Tolikara Papua.',
             'composition' => 'Single Origin Arabika Tolikara V60.',
+            'story' => 'Panen terbatas musim dingin pegunungan.',
+            'tasting_notes' => 'Caramel, Floral',
+            'serving_recommendation' => 'Nikmati hangat tanpa gula.',
             'image' => $fakePhoto,
             'is_available' => '1',
             'is_recommended' => '1',
-        ]);
-        $createRes->assertRedirect('/admin/dashboard');
+        ])->assertRedirect('/admin/dashboard');
 
         $menu = Menu::where('slug', 'tolikara-reserve-v60')->firstOrFail();
         $this->assertNotNull($menu->image_path);
         Storage::disk('public')->assertExists($menu->image_path);
 
-        // 2. UPDATE menu
         $this->put("/admin/menus/{$menu->slug}", [
             'name' => 'Tolikara Reserve V60',
             'category_id' => $category->id,
@@ -183,22 +184,20 @@ class WbfcCatalogTest extends TestCase
             'is_available' => true,
         ]);
 
-        // 3. TOGGLE STOK (Tersedia -> Habis) dan verifikasi di katalog publik
         $this->patch("/admin/menus/{$menu->slug}/toggle-availability")->assertRedirect();
         $menu->refresh();
         $this->assertFalse($menu->is_available);
 
-        $publicRes = $this->get('/?q=Tolikara+Reserve');
-        $publicRes->assertOk();
-        $publicRes->assertSee('Tolikara Reserve V60');
-        $publicRes->assertSee('Habis');
+        $this->get('/?q=Tolikara+Reserve')
+            ->assertOk()
+            ->assertSee('Tolikara Reserve V60')
+            ->assertSee('Habis');
 
-        // 4. DELETE menu
         $this->delete("/admin/menus/{$menu->slug}")->assertRedirect('/admin/dashboard');
         $this->assertDatabaseMissing('menus', ['id' => $menu->id]);
     }
 
-    public function test_admin_can_manage_categories_and_coffee_origins(): void
+    public function test_admin_can_manage_categories_coffee_origins_and_all_menu_narratives(): void
     {
         $admin = User::where('email', 'admin@wbfcbandung.id')->firstOrFail();
         $this->actingAs($admin);
@@ -222,72 +221,180 @@ class WbfcCatalogTest extends TestCase
             'altitude' => '2.000 – 2.250 mdpl',
             'process' => 'Full Washed',
             'story' => 'Kopi arabika dataran tinggi Tiom dengan aroma floral segar.',
-        ])->assertRedirect('/admin/origins');
+        ])->assertRedirect('/admin/origins?tab=origins');
 
         $origin = CoffeeOrigin::where('slug', 'tiom')->firstOrFail();
-        $this->delete("/admin/origins/{$origin->id}")->assertRedirect('/admin/origins');
+        $this->delete("/admin/origins/{$origin->id}")->assertRedirect('/admin/origins?tab=origins');
         $this->assertDatabaseMissing('coffee_origins', ['id' => $origin->id]);
+
+        // Edit narasi/cerita untuk menu non-V60 (kategori Makanan: Nasgor Terasi)
+        $nasgor = Menu::where('slug', 'nasgor-terasi')->firstOrFail();
+        $this->put("/admin/menus/{$nasgor->slug}/narrative", [
+            'description' => 'Nasi goreng terasi andalan dapur WBFC Bandung.',
+            'composition' => 'Nasi pulen, terasi sangrai pilihan, 2 telur, kerupuk.',
+            'story' => 'Resep turun-temurun keluarga Waanal yang diolah dengan api besar.',
+            'tasting_notes' => 'Gurih, Smoky, Aromatik Terasi',
+            'serving_recommendation' => 'Cocok dipadukan dengan Es Lemon Tea atau V60 Tangma Japanese.',
+        ])->assertRedirect();
+
+        // Pastikan langsung tampil di detail publik menu tersebut
+        $this->get('/menu/nasgor-terasi')
+            ->assertOk()
+            ->assertSee('Cerita &amp; Karakter Menu', false)
+            ->assertSee('Resep turun-temurun keluarga Waanal')
+            ->assertSee('Gurih, Smoky, Aromatik Terasi')
+            ->assertSee('Cocok dipadukan dengan Es Lemon Tea');
     }
 
-    public function test_customer_self_order_flow_name_order_cart_checkout_and_qr_receipt(): void
+    public function test_ppn_setting_and_customer_self_order_flow_calculate_subtotal_ppn_and_grand_total(): void
     {
-        $tolikara = Menu::where('slug', 'tolikara-v60')->firstOrFail();
-        $nasgor = Menu::where('slug', 'nasgor-terasi')->firstOrFail();
+        $admin = User::where('email', 'admin@wbfcbandung.id')->firstOrFail();
+        $tolikara = Menu::where('slug', 'tolikara-v60')->firstOrFail(); // 35.000
+        $nasgor = Menu::where('slug', 'nasgor-terasi')->firstOrFail();   // 27.000 -> subtotal 62.000
 
-        // 1. Halaman Name Order
-        $this->get('/order/customer?table=43')
+        // Admin ubah PPN menjadi 10% aktif
+        $this->actingAs($admin)
+            ->patch('/admin/settings/ppn', [
+                'ppn_enabled' => '1',
+                'ppn_rate' => '10',
+            ])
+            ->assertRedirect();
+
+        $ppn = StoreSetting::ppnConfig();
+        $this->assertTrue($ppn['enabled']);
+        $this->assertSame(10.0, $ppn['rate']);
+
+        // Keluar agar mensimulasikan pelanggan publik
+        $this->post('/admin/logout');
+
+        // 1. Halaman Name Order (redesigned)
+        $this->get('/order/customer?table=07')
             ->assertOk()
             ->assertSee('Name Order')
             ->assertSee('New Customer')
+            ->assertSee('Loyal Customer')
+            ->assertSee('Meja #07')
             ->assertSee('Apply Customer');
 
         // 2. Simpan nama pelanggan
         $this->post('/order/customer', [
-            'customer_type' => 'new',
+            'customer_type' => 'loyal',
             'name' => 'Rara',
             'phone' => '81234567890',
             'email' => 'rara@example.com',
-            'table' => '43',
-        ])->assertRedirect('/?table=43');
+            'table' => '07',
+        ])->assertRedirect('/?table=07');
 
         // 3. Tambah 2 menu ke keranjang
         $this->post('/order/cart/add', [
             'menu_id' => $tolikara->id,
             'serving_option' => 'Iced (Japanese)',
             'quantity' => 1,
-            'table' => '43',
+            'table' => '07',
         ])->assertRedirect();
 
         $this->post('/order/cart/add', [
             'menu_id' => $nasgor->id,
             'quantity' => 1,
-            'table' => '43',
+            'table' => '07',
         ])->assertRedirect();
 
-        // 4. Cek halaman My Cart
+        // 4. Cek halaman My Cart memuat Subtotal, PPN (10%), dan Grand Total
         $this->get('/order/cart')
             ->assertOk()
             ->assertSee('My Cart')
-            ->assertSee('Tolikara V60')
-            ->assertSee('Nasgor Terasi')
+            ->assertSee('PPN (10%)')
+            ->assertSee('Rp6.200')
+            ->assertSee('Rp68.200')
+            ->assertSee('Harga menu belum termasuk PPN')
             ->assertSee('Pay at Cashier');
 
-        // 5. Checkout (Pay at Cashier) -> menghasilkan Order Code & QR Receipt
+        // 5. Checkout (Pay at Cashier)
         $checkoutRes = $this->post('/order/checkout');
-        $order = \App\Models\Order::firstOrFail();
+        $order = Order::firstOrFail();
         $checkoutRes->assertRedirect("/order/{$order->order_code}");
 
         $this->assertSame('Rara', $order->customer_name);
-        $this->assertSame('43', $order->table_number);
-        $this->assertSame(62000, $order->total);
+        $this->assertSame('07', $order->table_number);
+        $this->assertSame(62000, $order->subtotal);
+        $this->assertSame(10.0, $order->tax_rate);
+        $this->assertSame(6200, $order->tax);
+        $this->assertSame(68200, $order->total);
 
-        // 6. Halaman Order Code & Modal Checkout Complete
+        // 6. Halaman Order Code menampilkan rincian PPN & Grand Total
         $this->get("/order/{$order->order_code}")
             ->assertOk()
             ->assertSee($order->order_code)
-            ->assertSee('Please show this order code to the cashier for payment.')
+            ->assertSee('PPN (10%)')
+            ->assertSee('Rp68.200')
             ->assertSee('Order Submitted')
-            ->assertSee('Meja 43')
+            ->assertSee('Meja 07')
             ->assertSee('Rara');
+    }
+
+    public function test_checkout_without_name_order_auto_redirects_to_name_order_then_back_to_cart(): void
+    {
+        $tolikara = Menu::where('slug', 'tolikara-v60')->firstOrFail();
+
+        // Pelanggan langsung tambah menu ke keranjang tanpa mengisi Name Order dulu
+        $this->post('/order/cart/add', [
+            'menu_id' => $tolikara->id,
+            'quantity' => 1,
+            'table' => '03',
+        ])->assertRedirect();
+
+        // Saat klik Pay at Cashier -> otomatis diarahkan ke Name Order (?checkout=1&table=03)
+        $this->post('/order/checkout', ['table' => '03'])
+            ->assertRedirect('/order/customer?checkout=1&table=03');
+
+        // Setelah isi Name Order -> langsung kembali ke ringkasan keranjang / pembayaran kasir
+        $this->post('/order/customer', [
+            'customer_type' => 'new',
+            'name' => 'Budi',
+            'table' => '03',
+            'from_checkout' => '1',
+        ])->assertRedirect('/order/cart?table=03');
+    }
+
+    public function test_cafe_gallery_renders_in_footer_and_admin_can_upload_and_delete_photos(): void
+    {
+        // Guest tidak boleh akses /admin/gallery
+        $this->get('/admin/gallery')->assertRedirect('/admin/login');
+
+        // Footer pelanggan menampilkan Galeri Suasana Kafe & Lightbox modal
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Galeri Suasana Kafe')
+            ->assertSee('cafe-gallery-lightbox');
+
+        $admin = User::where('email', 'admin@wbfcbandung.id')->firstOrFail();
+        $this->actingAs($admin);
+
+        // Halaman admin galeri bisa diakses
+        $this->get('/admin/gallery')
+            ->assertOk()
+            ->assertSee('Galeri Foto Suasana Kafe WBFC');
+
+        $cafeDir = public_path('images/Cafe');
+        $beforeFiles = array_map(fn (\SplFileInfo $f) => $f->getFilename(), \Illuminate\Support\Facades\File::files($cafeDir));
+
+        // Upload foto kafe baru
+        $fakeCafePhoto = UploadedFile::fake()->create('suasana-baru.jpg', 150, 'image/jpeg');
+        $this->post('/admin/gallery', [
+            'photos' => [$fakeCafePhoto],
+        ])->assertRedirect('/admin/gallery');
+
+        $afterFiles = array_map(fn (\SplFileInfo $f) => $f->getFilename(), \Illuminate\Support\Facades\File::files($cafeDir));
+        $newFiles = array_values(array_diff($afterFiles, $beforeFiles));
+        $this->assertCount(1, $newFiles);
+
+        $uploadedName = $newFiles[0];
+
+        // Foto baru langsung muncul di galeri halaman pelanggan
+        $this->get('/')->assertOk()->assertSee($uploadedName);
+
+        // Hapus foto yang baru diunggah agar direktori tetap bersih
+        $this->delete("/admin/gallery/{$uploadedName}")->assertRedirect('/admin/gallery');
+        $this->assertFalse(\Illuminate\Support\Facades\File::exists($cafeDir . DIRECTORY_SEPARATOR . $uploadedName));
     }
 }

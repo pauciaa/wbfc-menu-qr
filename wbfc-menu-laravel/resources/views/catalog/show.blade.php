@@ -7,13 +7,14 @@
     $tableParam = $activeTable ? ['table' => $activeTable] : [];
     $defaultServing = is_array($menu->serving_options) && count($menu->serving_options) > 0 ? $menu->serving_options[0] : '';
     $defaultFlavor = is_array($menu->flavor_options) && count($menu->flavor_options) > 0 ? $menu->flavor_options[0] : '';
+    $hasNarrative = !empty($menu->story) || !empty($menu->tasting_notes) || !empty($menu->serving_recommendation);
 @endphp
 
 <div class="container">
     <nav class="breadcrumb" aria-label="Breadcrumb">
-        <a href="{{ route('catalog.index', $tableParam) }}">Katalog Menu</a>
+        <a href="{{ route('catalog.index', $tableParam) }}#daftar-menu">Katalog Menu</a>
         <span>/</span>
-        <a href="{{ route('catalog.index', array_merge($tableParam, ['category' => $menu->category->slug])) }}">
+        <a href="{{ route('catalog.index', array_merge($tableParam, ['category' => $menu->category->slug])) }}#daftar-menu">
             {{ $menu->category->name }}
         </a>
         <span>/</span>
@@ -54,6 +55,13 @@
                         Harga Menu
                     </div>
                     <div id="dynamic-price" class="detail-price-value">{{ $menu->formatted_price_range }}</div>
+                    <div style="font-size: 0.72rem; color: var(--accent-text); font-weight: 600; margin-top: 2px;">
+                        @if(!empty($ppnConfig['enabled']) && $ppnConfig['rate'] > 0)
+                            *Harga menu belum termasuk PPN {{ $ppnConfig['formatted_rate'] }}%
+                        @else
+                            *Harga menu belum termasuk PPN (PPN saat ini 0%)
+                        @endif
+                    </div>
                 </div>
                 <div style="margin-left: auto; text-align: right;">
                     <span class="badge {{ $menu->is_available ? 'badge-available' : 'badge-unavailable' }}">
@@ -119,7 +127,7 @@
                 <p style="margin: 0 0 12px; color: var(--text-secondary);">{{ $menu->description }}</p>
 
                 @if($menu->composition)
-                    <div class="detail-section-label">Komposisi &amp; Cara Penyajian</div>
+                    <div class="detail-section-label">Komposisi &amp; Bahan Utama</div>
                     <p style="margin: 0 0 18px; color: var(--text-secondary);">{{ $menu->composition }}</p>
                 @endif
 
@@ -134,12 +142,46 @@
                         {{ $menu->is_available ? '+ Tambah ke Keranjang' : 'Stok Sedang Habis' }}
                     </button>
 
-                    <a href="{{ route('catalog.index', $tableParam) }}" class="btn btn-secondary">Kembali</a>
+                    <a href="{{ route('catalog.index', $tableParam) }}#daftar-menu" class="btn btn-secondary">Kembali</a>
                 </div>
             </form>
         </div>
     </article>
 
+    {{-- Panel Detail & Cerita Menu untuk SELURUH Kategori --}}
+    @if($hasNarrative)
+        <section class="menu-narrative-panel" aria-label="Cerita dan Karakter Menu">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;">
+                <div>
+                    <span class="badge badge-amber" style="margin-bottom: 5px;">Cerita &amp; Karakter Menu</span>
+                    <h2 style="font-size: 1.06rem; font-weight: 800; margin: 0; color: var(--text-primary);">
+                        Mengenal Lebih Dekat {{ $menu->name }}
+                    </h2>
+                </div>
+                @if($menu->tasting_notes)
+                    <span class="note-tag" style="font-size: 0.78rem; padding: 5px 11px;">
+                        Catatan Rasa: {{ $menu->tasting_notes }}
+                    </span>
+                @endif
+            </div>
+
+            @if($menu->story)
+                <div class="detail-section-label" style="margin-top: 4px;">Cerita Menu</div>
+                <p style="margin: 0 0 14px; color: var(--text-secondary); line-height: 1.65;">
+                    {{ $menu->story }}
+                </p>
+            @endif
+
+            @if($menu->serving_recommendation)
+                <div class="detail-section-label">Rekomendasi Penyajian &amp; Pairing</div>
+                <p style="margin: 0; color: var(--text-secondary); line-height: 1.6;">
+                    {{ $menu->serving_recommendation }}
+                </p>
+            @endif
+        </section>
+    @endif
+
+    {{-- Panel Edukasi Kopi Single Origin Papua (khusus V60) --}}
     @if($menu->coffeeOrigin)
         <section class="papua-edu-panel" aria-label="Edukasi Kopi Single Origin Papua">
             <div class="papua-edu-header">
@@ -147,7 +189,7 @@
                     <span class="badge badge-amber" style="margin-bottom: 6px;">Edukasi Kopi Single Origin Papua</span>
                     <h2 class="papua-edu-title">Asal Biji: {{ $menu->coffeeOrigin->name }} — 100% Full Arabika Papua</h2>
                 </div>
-                <a href="{{ route('catalog.index', array_merge($tableParam, ['origin' => $menu->coffeeOrigin->slug])) }}" class="btn btn-outline btn-sm">
+                <a href="{{ route('catalog.index', array_merge($tableParam, ['origin' => $menu->coffeeOrigin->slug])) }}#daftar-menu" class="btn btn-outline btn-sm">
                     Filter Origin {{ $menu->coffeeOrigin->name }}
                 </a>
             </div>
@@ -198,6 +240,10 @@
                             @if($related->coffeeOrigin)
                                 <div class="origin-inline-box">
                                     <span class="note-tag">{{ $related->coffeeOrigin->tasting_notes }}</span>
+                                </div>
+                            @elseif($related->tasting_notes)
+                                <div class="origin-inline-box">
+                                    <span class="note-tag">{{ $related->tasting_notes }}</span>
                                 </div>
                             @endif
                             <div class="menu-card-footer">

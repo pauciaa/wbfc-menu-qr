@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\CafeGalleryController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\CoffeeOriginController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -55,6 +56,8 @@ Route::prefix('admin')
         Route::delete('/menus/{menu}', [MenuController::class, 'destroy'])->name('menus.destroy');
         Route::patch('/menus/{menu}/toggle-availability', [MenuController::class, 'toggleAvailability'])
             ->name('menus.toggle-availability');
+        Route::put('/menus/{menu}/narrative', [MenuController::class, 'updateNarrative'])
+            ->name('menus.narrative.update');
 
         // Pengelolaan Kategori Menu
         Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
@@ -62,13 +65,19 @@ Route::prefix('admin')
         Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
         Route::delete('/categories/{category}', [CategoryController::class, 'destroy'])->name('categories.destroy');
 
-        // Pengelolaan Data Asal Biji Kopi Papua
+        // Pengelolaan Narasi Menu & Data Asal Biji Kopi Papua
         Route::get('/origins', [CoffeeOriginController::class, 'index'])->name('origins.index');
         Route::post('/origins', [CoffeeOriginController::class, 'store'])->name('origins.store');
         Route::put('/origins/{origin}', [CoffeeOriginController::class, 'update'])->name('origins.update');
         Route::delete('/origins/{origin}', [CoffeeOriginController::class, 'destroy'])->name('origins.destroy');
 
-        // Daftar Pesanan Masuk dari QR Pelanggan
+        // Daftar Pesanan Masuk & Pengaturan PPN Kasir
         Route::get('/orders', [AdminOrderController::class, 'index'])->name('orders.index');
         Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.update-status');
+        Route::patch('/settings/ppn', [AdminOrderController::class, 'updatePpnSetting'])->name('settings.ppn.update');
+
+        // Pengelolaan Galeri Foto Suasana Kafe
+        Route::get('/gallery', [CafeGalleryController::class, 'index'])->name('gallery.index');
+        Route::post('/gallery', [CafeGalleryController::class, 'store'])->name('gallery.store');
+        Route::delete('/gallery/{filename}', [CafeGalleryController::class, 'destroy'])->name('gallery.destroy');
     });
