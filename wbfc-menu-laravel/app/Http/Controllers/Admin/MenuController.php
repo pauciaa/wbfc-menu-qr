@@ -53,6 +53,9 @@ class MenuController extends Controller
             'portion_label' => $validated['portion_label'] ?? null,
             'description' => $validated['description'],
             'composition' => $validated['composition'] ?? null,
+            'story' => $validated['story'] ?? null,
+            'tasting_notes' => $validated['tasting_notes'] ?? null,
+            'serving_recommendation' => $validated['serving_recommendation'] ?? null,
             'image_path' => $imagePath,
             'is_available' => $request->boolean('is_available'),
             'is_recommended' => $request->boolean('is_recommended'),
@@ -110,6 +113,9 @@ class MenuController extends Controller
             'portion_label' => $validated['portion_label'] ?? null,
             'description' => $validated['description'],
             'composition' => $validated['composition'] ?? null,
+            'story' => $validated['story'] ?? null,
+            'tasting_notes' => $validated['tasting_notes'] ?? null,
+            'serving_recommendation' => $validated['serving_recommendation'] ?? null,
             'image_path' => $imagePath,
             'is_available' => $request->boolean('is_available'),
             'is_recommended' => $request->boolean('is_recommended'),
@@ -145,6 +151,29 @@ class MenuController extends Controller
         return back()->with('success', 'Status stok "' . $menu->name . '" berhasil diubah menjadi ' . $statusLabel . '.');
     }
 
+    public function updateNarrative(Request $request, Menu $menu): RedirectResponse
+    {
+        $validated = $request->validate([
+            'description' => ['required', 'string', 'max:2000'],
+            'composition' => ['nullable', 'string', 'max:2000'],
+            'story' => ['nullable', 'string', 'max:2500'],
+            'tasting_notes' => ['nullable', 'string', 'max:255'],
+            'serving_recommendation' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'description.required' => 'Deskripsi menu wajib diisi.',
+        ]);
+
+        $menu->update([
+            'description' => $validated['description'],
+            'composition' => $validated['composition'] ?? null,
+            'story' => $validated['story'] ?? null,
+            'tasting_notes' => $validated['tasting_notes'] ?? null,
+            'serving_recommendation' => $validated['serving_recommendation'] ?? null,
+        ]);
+
+        return back()->with('success', 'Detail & narasi menu "' . $menu->name . '" berhasil diperbarui.');
+    }
+
     protected function validateMenu(Request $request): array
     {
         return $request->validate([
@@ -161,6 +190,9 @@ class MenuController extends Controller
             'portion_label' => ['nullable', 'string', 'max:50'],
             'description' => ['required', 'string', 'max:2000'],
             'composition' => ['nullable', 'string', 'max:2000'],
+            'story' => ['nullable', 'string', 'max:2500'],
+            'tasting_notes' => ['nullable', 'string', 'max:255'],
+            'serving_recommendation' => ['nullable', 'string', 'max:1000'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ], [
             'name.required' => 'Nama menu wajib diisi.',

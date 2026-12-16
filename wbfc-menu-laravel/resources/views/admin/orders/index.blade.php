@@ -1,14 +1,17 @@
 @extends('layouts.admin')
 
-@section('title', 'Pesanan Kasir (QR Order)')
+@section('title', 'Pesanan Kasir, PPN & QR 13 Meja')
 
 @section('content')
 <div class="page-header">
     <div>
-        <h1 class="page-title">Pesanan Masuk (QR Order Code)</h1>
-        <p class="page-subtitle">Pantau kode pesanan pelanggan dari meja dan perbarui status pembayaran di kasir WBFC Bandung.</p>
+        <h1 class="page-title">Pesanan Kasir, Pengaturan PPN &amp; QR Meja</h1>
+        <p class="page-subtitle">Pantau pesanan pelanggan dari QR Code meja, atur besaran PPN secara fleksibel, serta cetak QR Code untuk 13 meja WBFC Bandung.</p>
     </div>
-    <a href="{{ route('admin.dashboard') }}" class="btn btn-secondary">&larr; Dashboard</a>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="#generator-qr-meja" class="btn btn-primary btn-sm">Lompat ke QR 13 Meja &darr;</a>
+        <a href="{{ route('admin.dashboard') }}" class="btn btn-secondary btn-sm">&larr; Dashboard</a>
+    </div>
 </div>
 
 <section class="stats-grid">
@@ -16,7 +19,7 @@
         <div class="stat-label">Total Pesanan</div>
         <div class="stat-value">{{ $orderStats['total'] }}</div>
     </div>
-    <div class="stat-card">
+    <div class="stat-card" style="border-left: 4px solid var(--accent-hover);">
         <div class="stat-label">Menunggu Bayar</div>
         <div class="stat-value red">{{ $orderStats['pending'] }}</div>
     </div>
@@ -30,7 +33,47 @@
     </div>
 </section>
 
-<section class="panel-card">
+{{-- Pengaturan PPN Fleksibel oleh Admin/Kasir --}}
+<section class="panel-card no-print" style="border-left: 4px solid var(--accent);">
+    <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+        <div style="max-width: 440px;">
+            <h2 style="margin: 0 0 4px; font-size: 1.05rem; font-weight: 800;">Pengaturan PPN Kasir</h2>
+            <p class="form-hint" style="margin: 0;">
+                Aktifkan atau nonaktifkan PPN serta atur persentase pajak (misalnya 10% atau 11%). Perubahan langsung berlaku otomatis pada keranjang pelanggan dan perhitungan Grand Total pesanan baru.
+            </p>
+        </div>
+
+        <form action="{{ route('admin.settings.ppn.update') }}" method="POST" style="display: flex; align-items: end; gap: 14px; flex-wrap: wrap;">
+            @csrf
+            @method('PATCH')
+
+            <label class="checkbox-row" style="height: 41px; padding: 0 12px; border-radius: 10px; background: var(--bg-surface-2); border: 1px solid var(--border-subtle);">
+                <input type="checkbox" name="ppn_enabled" value="1" {{ !empty($ppnConfig['enabled']) ? 'checked' : '' }}>
+                <span><strong>Aktifkan PPN</strong></span>
+            </label>
+
+            <div style="width: 145px;">
+                <label for="ppn-rate-input" class="form-label" style="margin-bottom: 4px;">Besaran PPN (%)</label>
+                <input
+                    id="ppn-rate-input"
+                    type="number"
+                    name="ppn_rate"
+                    step="0.5"
+                    min="0"
+                    max="100"
+                    value="{{ old('ppn_rate', $ppnConfig['rate'] ?? 11) }}"
+                    class="input-control"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="height: 41px;">Simpan PPN</button>
+        </form>
+    </div>
+</section>
+
+{{-- Daftar Pesanan Pelanggan --}}
+<section class="panel-card no-print">
     <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
         <h2 style="margin: 0; font-size: 1.08rem;">Daftar Pesanan Pelanggan</h2>
 
@@ -54,7 +97,7 @@
                     <th>Kode Pesanan</th>
                     <th>Pelanggan &amp; Meja</th>
                     <th>Item Pesanan</th>
-                    <th>Total</th>
+                    <th>Rincian Biaya (Subtotal / PPN / Grand Total)</th>
                     <th>Status Pembayaran</th>
                 </tr>
             </thead>
@@ -86,7 +129,11 @@
                                 </div>
                             @endforeach
                         </td>
-                        <td><strong>{{ $order->formatted_total }}</strong></td>
+                        <td style="white-space: nowrap;">
+                            <div style="font-size: 0.76rem; color: var(--text-secondary);">Subtotal: Rp{{ number_format($order->subtotal, 0, ',', '.') }}</div>
+                            <div style="font-size: 0.76rem; color: var(--text-secondary);">PPN ({{ $order->formatted_tax_rate }}%): Rp{{ number_format($order->tax, 0, ',', '.') }}</div>
+                            <div style="font-size: 0.92rem; font-weight: 900; color: var(--text-primary); margin-top: 2px;">Grand Total: {{ $order->formatted_total }}</div>
+                        </td>
                         <td>
                             <form action="{{ route('admin.orders.update-status', $order) }}" method="POST" style="display: flex; gap: 6px; align-items: center;">
                                 @csrf
@@ -116,4 +163,7 @@
         {{ $orders->links() }}
     </div>
 </section>
+
+{{-- Generator QR Code Visual 13 Meja di Bawah Pesanan Pelanggan / Kasir --}}
+@include('admin.partials.qr-tables-generator')
 @endsection

@@ -120,8 +120,27 @@
             </div>
 
             <div class="form-group">
-                <label for="composition" class="form-label">Komposisi &amp; Metode Penyajian</label>
+                <label for="composition" class="form-label">Komposisi &amp; Bahan Utama</label>
                 <textarea id="composition" name="composition" class="textarea-control" placeholder="Bahan utama, rasio espresso/susu, metode seduh, atau pelengkap...">{{ old('composition', $menu->composition) }}</textarea>
+            </div>
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-group">
+                <label for="story" class="form-label">Cerita Menu / Narasi Khusus (Opsional — Semua Kategori)</label>
+                <textarea id="story" name="story" class="textarea-control" placeholder="Cerita inspirasi menu, keunggulan rasa, atau sejarah hidangan...">{{ old('story', $menu->story) }}</textarea>
+            </div>
+
+            <div>
+                <div class="form-group">
+                    <label for="tasting_notes" class="form-label">Catatan Rasa / Profil Karakter (Opsional)</label>
+                    <input id="tasting_notes" type="text" name="tasting_notes" value="{{ old('tasting_notes', $menu->tasting_notes) }}" class="input-control" placeholder="Contoh: Creamy, Gurih Rempah, Caramel, Pedas Segar">
+                </div>
+
+                <div class="form-group">
+                    <label for="serving_recommendation" class="form-label">Rekomendasi Penyajian / Pairing (Opsional)</label>
+                    <input id="serving_recommendation" type="text" name="serving_recommendation" value="{{ old('serving_recommendation', $menu->serving_recommendation) }}" class="input-control" placeholder="Contoh: Paling nikmat dinikmati selagi hangat bersama Kopi V60">
+                </div>
             </div>
         </div>
 

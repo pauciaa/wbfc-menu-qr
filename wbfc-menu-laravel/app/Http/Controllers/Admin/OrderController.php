@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\StoreSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -51,5 +52,29 @@ class OrderController extends Controller
         $order->update(['status' => $validated['status']]);
 
         return back()->with('success', 'Status pesanan "' . $order->order_code . '" diperbarui menjadi ' . $order->status_label . '.');
+    }
+
+    public function updatePpnSetting(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ppn_rate' => ['required', 'numeric', 'min:0', 'max:100'],
+        ], [
+            'ppn_rate.required' => 'Besaran PPN (%) wajib diisi.',
+            'ppn_rate.numeric' => 'Besaran PPN harus berupa angka.',
+            'ppn_rate.min' => 'Besaran PPN minimal 0%.',
+            'ppn_rate.max' => 'Besaran PPN maksimal 100%.',
+        ]);
+
+        $enabled = $request->boolean('ppn_enabled');
+        $rate = round((float) $validated['ppn_rate'], 2);
+
+        StoreSetting::setValue('ppn_enabled', $enabled ? '1' : '0');
+        StoreSetting::setValue('ppn_rate', $rate);
+
+        $statusText = $enabled
+            ? 'PPN aktif sebesar ' . StoreSetting::formatRate($rate) . '%'
+            : 'PPN dinonaktifkan (0%)';
+
+        return back()->with('success', 'Pengaturan pajak berhasil disimpan: ' . $statusText . '.');
     }
 }

@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Menu;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\StoreSetting;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -28,10 +30,23 @@ class OrderController extends Controller
             $customer['table'] = $this->sanitizeTable($request->query('table')) ?? $customer['table'];
         }
 
+        $cafeHeroPhoto = null;
+        $cafeDir = public_path('images/Cafe');
+        if (File::isDirectory($cafeDir)) {
+            $firstPhoto = collect(File::files($cafeDir))
+                ->filter(fn (\SplFileInfo $f) => in_array(strtolower($f->getExtension()), ['jpg', 'jpeg', 'png', 'webp'], true))
+                ->sortBy(fn (\SplFileInfo $f) => $f->getFilename())
+                ->first();
+            if ($firstPhoto) {
+                $cafeHeroPhoto = asset('images/Cafe/' . $firstPhoto->getFilename());
+            }
+        }
+
         return view('order.customer', [
             'customer' => $customer,
             'activeTable' => $customer['table'] ?: null,
             'fromCheckout' => $request->boolean('checkout'),
+            'cafeHeroPhoto' => $cafeHeroPhoto,
         ]);
     }
 
@@ -65,7 +80,7 @@ class OrderController extends Controller
         if ($request->boolean('from_checkout') || count($cart) > 0) {
             return redirect()
                 ->route('order.cart', $table ? ['table' => $table] : [])
-                ->with('success', 'Data pelanggan "' . trim($validated['name']) . '" diterapkan.');
+                ->with('success', 'Data pelanggan "' . trim($validated['name']) . '" diterapkan. Silakan klik Pay at Cashier untuk melanjutkan pembayaran.');
         }
 
         return redirect()
@@ -233,6 +248,7 @@ class OrderController extends Controller
                 'subtotal' => $totals['subtotal'],
                 'discount' => $totals['discount'],
                 'surcharge' => $totals['surcharge'],
+                'tax_rate' => $totals['tax_rate'],
                 'tax' => $totals['tax'],
                 'total' => $totals['total'],
                 'status' => 'pending_payment',
@@ -290,7 +306,7 @@ class OrderController extends Controller
 
     /**
      * @param array<string, array<string, mixed>> $cart
-     * @return array{item_count: int, subtotal: int, discount: int, surcharge: int, tax: int, total: int}
+     * @return array{item_count: int, subtotal: int, discount: int, surcharge: int, ppn_enabled: bool, tax_rate: float, tax_rate_label: string, tax: int, total: int}
      */
     protected function calculateTotals(array $cart): array
     {
@@ -306,7 +322,10 @@ class OrderController extends Controller
 
         $discount = 0;
         $surcharge = 0;
-        $tax = 0;
+
+        $ppn = StoreSetting::ppnConfig();
+        $taxRate = $ppn['enabled'] ? $ppn['rate'] : 0.0;
+        $tax = $ppn['enabled'] ? (int) round($subtotal * ($taxRate / 100)) : 0;
         $total = max(0, $subtotal - $discount + $surcharge + $tax);
 
         return [
@@ -314,6 +333,9 @@ class OrderController extends Controller
             'subtotal' => $subtotal,
             'discount' => $discount,
             'surcharge' => $surcharge,
+            'ppn_enabled' => $ppn['enabled'],
+            'tax_rate' => $taxRate,
+            'tax_rate_label' => StoreSetting::formatRate($taxRate),
             'tax' => $tax,
             'total' => $total,
         ];

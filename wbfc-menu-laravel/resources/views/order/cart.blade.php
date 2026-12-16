@@ -13,7 +13,7 @@
 
     <div class="app-shell">
         <header class="app-topbar tinted">
-            <a href="{{ route('catalog.index', $tableQuery) }}" class="circle-btn" aria-label="Kembali ke menu">
+            <a href="{{ route('catalog.index', $tableQuery) }}#daftar-menu" class="circle-btn" aria-label="Kembali ke menu">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
             </a>
             <div class="app-topbar-title">{{ $previewCode }}</div>
@@ -49,7 +49,7 @@
                     <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0 0 18px;">
                         Pilih kopi single origin Papua V60, espresso, makanan, atau camilan WBFC terlebih dahulu.
                     </p>
-                    <a href="{{ route('catalog.index', $tableQuery) }}" class="btn btn-primary">Jelajahi Menu WBFC</a>
+                    <a href="{{ route('catalog.index', $tableQuery) }}#daftar-menu" class="btn btn-primary">Jelajahi Menu WBFC</a>
                 </div>
             @else
                 <div>
@@ -103,7 +103,7 @@
                 </div>
 
                 <div style="margin-top: 6px;">
-                    <a href="{{ route('catalog.index', $tableQuery) }}" style="font-size: 0.82rem; font-weight: 800; color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--accent);">
+                    <a href="{{ route('catalog.index', $tableQuery) }}#daftar-menu" style="font-size: 0.82rem; font-weight: 800; color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--accent);">
                         + Tambah Menu Lainnya
                     </a>
                 </div>
@@ -123,22 +123,32 @@
                     </div>
 
                     <div class="receipt-row">
-                        <span>0 Surcharges</span>
-                        <span>Rp{{ number_format($totals['surcharge'], 0, ',', '.') }}</span>
-                    </div>
-
-                    <div class="receipt-row">
-                        <span>0 Tax</span>
-                        <span>Rp{{ number_format($totals['tax'], 0, ',', '.') }}</span>
+                        <span>
+                            @if(!empty($totals['ppn_enabled']) && $totals['tax_rate'] > 0)
+                                PPN ({{ $totals['tax_rate_label'] }}%)
+                            @else
+                                PPN (Nonaktif / 0%)
+                            @endif
+                        </span>
+                        <span style="font-weight: 700; color: var(--text-primary);">Rp{{ number_format($totals['tax'], 0, ',', '.') }}</span>
                     </div>
 
                     <div class="receipt-total-row">
-                        <span>Total</span>
+                        <span>Grand Total</span>
                         <span>Rp{{ number_format($totals['total'], 0, ',', '.') }}</span>
+                    </div>
+
+                    <div style="font-size: 0.74rem; color: var(--accent-text); background: var(--accent-soft); border: 1px solid #eed974; border-radius: 10px; padding: 7px 11px; margin-top: 8px; font-weight: 600;">
+                        &#9432; Harga menu belum termasuk PPN. Rincian PPN dihitung otomatis sesuai ketentuan kasir WBFC.
                     </div>
                 </div>
 
-                <div style="margin-top: auto; padding-top: 26px; text-align: center;">
+                <div style="margin-top: auto; padding-top: 22px; text-align: center;">
+                    @if(empty($customer['name']))
+                        <p style="font-size: 0.78rem; color: var(--text-secondary); margin: 0 0 10px;">
+                            Belum mengisi <strong>Name Order</strong>? Klik tombol di bawah untuk mengisi nama Anda terlebih dahulu sebelum mendapatkan QR kasir.
+                        </p>
+                    @endif
                     <form action="{{ route('order.checkout') }}" method="POST">
                         @csrf
                         @if($activeTable)

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Category;
 use App\Models\CoffeeOrigin;
+use App\Models\Menu;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -11,14 +13,40 @@ use Illuminate\View\View;
 
 class CoffeeOriginController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $selectedCategory = trim((string) $request->query('category', ''));
+        $keyword = trim((string) $request->query('q', ''));
+        $activeTab = trim((string) $request->query('tab', 'menus'));
+
+        $categories = Category::withCount('menus')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        $menus = Menu::with(['category', 'coffeeOrigin'])
+            ->search($keyword)
+            ->when($selectedCategory !== '', function ($query) use ($selectedCategory): void {
+                $query->whereHas('category', fn ($q) => $q->where('slug', $selectedCategory));
+            })
+            ->join('categories', 'menus.category_id', '=', 'categories.id')
+            ->select('menus.*')
+            ->orderBy('categories.sort_order')
+            ->orderBy('menus.name')
+            ->paginate(10)
+            ->withQueryString();
+
         $origins = CoffeeOrigin::withCount('menus')
             ->orderBy('name')
             ->get();
 
         return view('admin.origins.index', [
+            'categories' => $categories,
+            'menus' => $menus,
             'origins' => $origins,
+            'selectedCategory' => $selectedCategory,
+            'keyword' => $keyword,
+            'activeTab' => $activeTab,
         ]);
     }
 
@@ -51,7 +79,7 @@ class CoffeeOriginController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.origins.index')
+            ->route('admin.origins.index', ['tab' => 'origins'])
             ->with('success', 'Data asal kopi Papua "' . $origin->name . '" berhasil ditambahkan.');
     }
 
@@ -81,7 +109,7 @@ class CoffeeOriginController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.origins.index')
+            ->route('admin.origins.index', ['tab' => 'origins'])
             ->with('success', 'Data asal kopi Papua "' . $origin->name . '" berhasil diperbarui.');
     }
 
@@ -91,7 +119,7 @@ class CoffeeOriginController extends Controller
         $origin->delete();
 
         return redirect()
-            ->route('admin.origins.index')
+            ->route('admin.origins.index', ['tab' => 'origins'])
             ->with('success', 'Data asal kopi Papua "' . $name . '" berhasil dihapus.');
     }
 

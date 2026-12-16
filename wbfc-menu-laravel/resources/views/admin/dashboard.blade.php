@@ -9,6 +9,7 @@
         <p class="page-subtitle">Daftar menu berada di kiri dan notifikasi pesanan pelanggan berada terpisah di samping kanan untuk ACC cepat di kasir.</p>
     </div>
     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <a href="{{ route('admin.orders.index') }}#generator-qr-meja" class="btn btn-secondary">QR 13 Meja &amp; PPN</a>
         <a href="{{ route('admin.menus.create') }}" class="btn btn-primary">+ Tambah Menu Baru</a>
     </div>
 </div>
@@ -33,7 +34,9 @@
     <div class="stat-card" style="border-left: 4px solid var(--accent-hover);">
         <div class="stat-label">Pesanan Menunggu ACC</div>
         <div class="stat-value amber">{{ $stats['pending_orders'] }}</div>
-        <div class="form-hint">{{ $stats['total_orders'] }} total pesanan QR</div>
+        <div class="form-hint">
+            PPN: {{ !empty($ppnConfig['enabled']) ? $ppnConfig['formatted_rate'] . '%' : 'Nonaktif (0%)' }}
+        </div>
     </div>
 </section>
 
@@ -50,12 +53,12 @@
     </button>
 </div>
 
-{{-- SPLIT LAYOUT: KIRI = DAFTAR MENU, KANAN = PANEL ACC PESANAN PELANGGAN --}}
+{{-- SPLIT LAYOUT: KIRI = DAFTAR MENU, KANAN = PANEL ACC PESANAN PELANGGAN & PPN --}}
 <div id="admin-split-layout" class="admin-split-layout" data-admin-slide="menus">
 
-    {{-- SLIDE KIRI: DAFTAR MENU & GENERATOR QR --}}
+    {{-- SLIDE KIRI: DAFTAR MENU --}}
     <div class="admin-main-pane">
-        <section class="panel-card">
+        <section class="panel-card" style="margin-bottom: 0;">
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
                 <div>
                     <h2 style="margin: 0; font-size: 1.08rem;">Daftar Menu Katalog</h2>
@@ -165,28 +168,9 @@
                 {{ $menus->links() }}
             </div>
         </section>
-
-        {{-- Helper Tautan QR Code Meja --}}
-        <section class="panel-card" style="margin-bottom: 0;">
-            <h2 style="margin: 0 0 6px; font-size: 1.02rem;">Generator Tautan QR Code Meja Pelanggan</h2>
-            <p class="form-hint" style="margin: 0 0 12px;">
-                Gunakan tautan berikut saat mencetak stiker QR Code untuk tiap meja di Waanal Brothers Food &amp; Coffee Bandung.
-            </p>
-            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: end;">
-                <div style="width: 130px;">
-                    <label for="qr-table-input" class="form-label">Nomor Meja</label>
-                    <input id="qr-table-input" type="text" class="input-control" value="01" maxlength="20">
-                </div>
-                <div style="flex: 1; min-width: 220px;">
-                    <label for="qr-url-preview" class="form-label">URL Target QR Code Meja</label>
-                    <input id="qr-url-preview" type="text" class="input-control" readonly value="{{ url('/meja/01') }}">
-                </div>
-                <a id="qr-open-btn" href="{{ url('/meja/01') }}" target="_blank" class="btn btn-primary" style="height: 41px;">Uji Buka Meja</a>
-            </div>
-        </section>
     </div>
 
-    {{-- SLIDE KANAN: NOTIFIKASI & ACC PESANAN PELANGGAN KASIR --}}
+    {{-- SLIDE KANAN: NOTIFIKASI & ACC PESANAN PELANGGAN KASIR + PENGATURAN PPN CEPAT --}}
     <aside class="admin-orders-panel" aria-label="Notifikasi Pesanan Pelanggan untuk ACC Kasir">
         <div class="admin-orders-header">
             <div>
@@ -250,6 +234,21 @@
                                 <span style="font-weight: 600; white-space: nowrap;">Rp{{ number_format($item->line_total, 0, ',', '.') }}</span>
                             </div>
                         @endforeach
+
+                        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-medium); font-size: 0.74rem; color: var(--text-secondary);">
+                            <div style="display: flex; justify-content: space-between;">
+                                <span>Subtotal</span>
+                                <span>Rp{{ number_format($order->subtotal, 0, ',', '.') }}</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between;">
+                                <span>PPN ({{ $order->formatted_tax_rate }}%)</span>
+                                <span>Rp{{ number_format($order->tax, 0, ',', '.') }}</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; font-weight: 800; color: var(--text-primary); margin-top: 2px;">
+                                <span>Grand Total</span>
+                                <span>{{ $order->formatted_total }}</span>
+                            </div>
+                        </div>
                     </div>
 
                     <div style="display: flex; gap: 6px; flex-wrap: wrap;">
@@ -294,9 +293,21 @@
             @endforelse
         </div>
 
-        <div class="admin-orders-footer">
-            <a href="{{ route('admin.orders.index') }}" class="btn btn-outline btn-sm" style="width: 100%;">
-                Lihat Semua Riwayat Pesanan ({{ $stats['total_orders'] }}) &rarr;
+        <div class="admin-orders-footer" style="display: grid; gap: 8px;">
+            <form action="{{ route('admin.settings.ppn.update') }}" method="POST" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                @csrf
+                @method('PATCH')
+                <label class="checkbox-row" style="font-size: 0.77rem;">
+                    <input type="checkbox" name="ppn_enabled" value="1" {{ !empty($ppnConfig['enabled']) ? 'checked' : '' }}>
+                    <span><strong>PPN</strong></span>
+                </label>
+                <input type="number" name="ppn_rate" step="0.5" min="0" max="100" value="{{ $ppnConfig['rate'] ?? 11 }}" class="input-control" style="width: 68px; padding: 5px 7px; font-size: 0.8rem;" required>
+                <span style="font-size: 0.78rem; font-weight: 700;">%</span>
+                <button type="submit" class="btn btn-secondary btn-sm" style="margin-left: auto; padding: 5px 10px;">Simpan</button>
+            </form>
+
+            <a href="{{ route('admin.orders.index') }}#generator-qr-meja" class="btn btn-primary btn-sm" style="width: 100%;">
+                Riwayat Pesanan &amp; Generator QR 13 Meja &rarr;
             </a>
         </div>
     </aside>
@@ -306,20 +317,6 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const input = document.getElementById('qr-table-input');
-    const preview = document.getElementById('qr-url-preview');
-    const openBtn = document.getElementById('qr-open-btn');
-    const base = @json(url('/meja'));
-
-    if (input && preview && openBtn) {
-        input.addEventListener('input', function () {
-            const clean = (input.value || '01').replace(/[^A-Za-z0-9\-]/g, '') || '01';
-            const fullUrl = base + '/' + encodeURIComponent(clean);
-            preview.value = fullUrl;
-            openBtn.href = fullUrl;
-        });
-    }
-
     const splitLayout = document.getElementById('admin-split-layout');
     const slideTabs = document.querySelectorAll('.admin-slide-tab');
     if (splitLayout && slideTabs.length) {

@@ -7,6 +7,7 @@ use App\Models\CoffeeOrigin;
 use App\Models\Menu;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
 
 class CatalogController extends Controller
@@ -18,6 +19,7 @@ class CatalogController extends Controller
         $selectedOrigin = trim((string) $request->query('origin', ''));
         $selectedNote = trim((string) $request->query('tasting_note', ''));
         $stockFilter = trim((string) $request->query('stock', 'all'));
+
         if ($request->boolean('clear_table')) {
             $customer = session('wbfc_customer', []);
             $customer['table'] = '';
@@ -65,7 +67,10 @@ class CatalogController extends Controller
                 $query->whereHas('coffeeOrigin', fn ($q) => $q->where('slug', $selectedOrigin));
             })
             ->when($selectedNote !== '', function ($query) use ($selectedNote): void {
-                $query->whereHas('coffeeOrigin', fn ($q) => $q->where('tasting_notes', 'like', '%' . $selectedNote . '%'));
+                $query->where(function ($q) use ($selectedNote): void {
+                    $q->whereHas('coffeeOrigin', fn ($oq) => $oq->where('tasting_notes', 'like', '%' . $selectedNote . '%'))
+                        ->orWhere('menus.tasting_notes', 'like', '%' . $selectedNote . '%');
+                });
             })
             ->when($stockFilter === 'available', fn ($query) => $query->where('menus.is_available', true))
             ->join('categories', 'menus.category_id', '=', 'categories.id')
@@ -83,6 +88,29 @@ class CatalogController extends Controller
             || $selectedNote !== ''
             || $stockFilter === 'available';
 
+        $cafePhotos = $this->getCafePhotos();
+
+        // Koleksi Menu Bestseller untuk slider/carousel di Hero Welcome Screen
+        $bestsellerMenus = Menu::with(['category', 'coffeeOrigin'])
+            ->where('is_available', true)
+            ->whereNotNull('image_path')
+            ->where(function ($q): void {
+                $q->where('badge', 'Best Seller')
+                    ->orWhere('badge', 'Signature')
+                    ->orWhere('is_recommended', true);
+            })
+            ->orderByRaw("CASE WHEN badge = 'Best Seller' THEN 0 WHEN badge = 'Signature' THEN 1 WHEN is_recommended = 1 THEN 2 ELSE 3 END")
+            ->orderBy('id')
+            ->take(6)
+            ->get();
+
+        if ($bestsellerMenus->isEmpty()) {
+            $bestsellerMenus = Menu::with(['category', 'coffeeOrigin'])
+                ->where('is_available', true)
+                ->take(4)
+                ->get();
+        }
+
         return view('catalog.index', [
             'categories' => $categories,
             'origins' => $origins,
@@ -97,6 +125,8 @@ class CatalogController extends Controller
             'hasActiveFilter' => $hasActiveFilter,
             'totalMenusCount' => Menu::count(),
             'availableMenusCount' => Menu::where('is_available', true)->count(),
+            'cafePhotos' => $cafePhotos,
+            'bestsellerMenus' => $bestsellerMenus,
         ]);
     }
 
@@ -146,6 +176,29 @@ class CatalogController extends Controller
             'activeTable' => $activeTable,
             'relatedMenus' => $relatedMenus,
         ]);
+    }
+
+    /**
+     * Ambil daftar foto kafe dari public/images/Cafe/.
+     *
+     * @return list<string>
+     */
+    protected function getCafePhotos(): array
+    {
+        $dir = public_path('images/Cafe');
+        if (! File::isDirectory($dir)) {
+            return [];
+        }
+
+        $allowedExt = ['jpg', 'jpeg', 'png', 'webp'];
+        $files = collect(File::files($dir))
+            ->filter(fn (\SplFileInfo $file) => in_array(strtolower($file->getExtension()), $allowedExt, true))
+            ->sortBy(fn (\SplFileInfo $file) => $file->getFilename())
+            ->map(fn (\SplFileInfo $file) => 'images/Cafe/' . $file->getFilename())
+            ->values()
+            ->all();
+
+        return $files;
     }
 
     protected function sanitizeTable(mixed $raw): ?string

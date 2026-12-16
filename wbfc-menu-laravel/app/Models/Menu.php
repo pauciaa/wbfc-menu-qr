@@ -27,6 +27,9 @@ class Menu extends Model
         'portion_label',
         'description',
         'composition',
+        'story',
+        'tasting_notes',
+        'serving_recommendation',
         'image_path',
         'is_available',
         'is_recommended',
@@ -134,6 +137,9 @@ class Menu extends Model
             $q->where('menus.name', 'like', $like)
                 ->orWhere('menus.description', 'like', $like)
                 ->orWhere('menus.composition', 'like', $like)
+                ->orWhere('menus.story', 'like', $like)
+                ->orWhere('menus.tasting_notes', 'like', $like)
+                ->orWhere('menus.serving_recommendation', 'like', $like)
                 ->orWhere('menus.sub_group', 'like', $like)
                 ->orWhere('menus.badge', 'like', $like)
                 ->orWhereHas('category', fn (Builder $cat) => $cat->where('categories.name', 'like', $like))

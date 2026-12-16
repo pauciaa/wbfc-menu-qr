@@ -25,10 +25,13 @@
                     Kategori
                 </a>
                 <a href="{{ route('admin.origins.index') }}" class="admin-nav-link {{ request()->routeIs('admin.origins.*') ? 'active' : '' }}">
-                    Asal Kopi Papua
+                    Narasi Menu &amp; Kopi Papua
                 </a>
                 <a href="{{ route('admin.orders.index') }}" class="admin-nav-link {{ request()->routeIs('admin.orders.*') ? 'active' : '' }}">
-                    Pesanan Kasir
+                    Pesanan Kasir &amp; QR
+                </a>
+                <a href="{{ route('admin.gallery.index') }}" class="admin-nav-link {{ request()->routeIs('admin.gallery.*') ? 'active' : '' }}">
+                    Galeri Kafe
                 </a>
                 <a href="{{ route('catalog.index') }}" target="_blank" class="admin-nav-link">
                     Katalog Publik &#8599;
